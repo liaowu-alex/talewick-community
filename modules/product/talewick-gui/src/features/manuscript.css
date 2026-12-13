@@ -92,3 +92,13 @@
   .tw-manuscript-version-body { max-height:32dvh; padding:1rem; }
 }
 @media (prefers-reduced-motion:reduce) { .tw-manuscript *, .tw-manuscript-version-dialog * { scroll-behavior:auto; transition:none; } }
+
+/* Keep the reader as the scroll target while the recovery controls stay reachable. */
+.tw-manuscript-version-dialog [role="dialog"]:has(.tw-archive-inspector) > div:nth-child(2) {
+  display:flex;
+  height:72dvh;
+  padding:1rem;
+}
+@media (max-height: 32rem) {
+  .tw-manuscript-version-dialog .tw-archive-inspector-body { min-height:14rem; }
+}

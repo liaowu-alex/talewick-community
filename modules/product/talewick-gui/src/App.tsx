@@ -19,7 +19,8 @@ import { ManuscriptPanel } from '@/features/ManuscriptPanel';
 import { SecondaryPage, LoginPage, ProjectsDialog } from '@/features/SecondaryPages';
 import { createId, createProject } from '@/model/seed';
 import {persistManuscriptCopy} from '@/model/manuscript-copy';
-import {persistChapterOrganization} from '@/model/chapter-organization-save';
+import type {ChapterRecoveryPlan} from '@/model/chapter-recovery';
+import {persistChapterOrganization, persistChapterRecovery, type ChapterOrganizationSaveResult} from '@/model/chapter-organization-save';
 import type {ChapterOrganizationPlan} from '@/model/chapter-organization';
 import type {Chapter} from '@/model/types';
 import { applyConversationTurn, applyRuntimeTask, attachConversationTask, beginRuntimeTask, clearHomeContext, clearSubmittedConversationQuote, loadStateDetailed, pendingEdits, saveState } from '@/model/store';
@@ -176,13 +177,16 @@ export default function App() {
     setState(result.state);
     return {ok: true};
   }, []);
-  const organizeChapters = useCallback((plan: ChapterOrganizationPlan, chapters: readonly Chapter[]): {ok: boolean; error?: string} => {
-    const result = persistChapterOrganization(stateRef.current, plan, chapters);
+  const publishStructure = useCallback((result: ChapterOrganizationSaveResult) => {
     if (!result.ok) return result;
     stateRef.current = result.state;
     setState(result.state);
     return {ok: true};
   }, []);
+  const organizeChapters = useCallback((plan: ChapterOrganizationPlan, chapters: readonly Chapter[]) =>
+    publishStructure(persistChapterOrganization(stateRef.current, plan, chapters)), [publishStructure]);
+  const recoverChapters = useCallback((plan: ChapterRecoveryPlan, ids: readonly string[], afterId: string | null) =>
+    publishStructure(persistChapterRecovery(stateRef.current, plan, ids, afterId)), [publishStructure]);
   const checkConnection = useCallback(async () => {
     try { setRuntime(await getRuntime()); setRuntimeError(''); }
     catch (error) { setRuntime(null); setRuntimeError(error instanceof Error ? error.message : '无法连接创作服务。'); }
@@ -448,7 +452,7 @@ export default function App() {
     finally { pendingRequests.current.delete(p.id); }
   };
   const resizeFromPointer = (clientX: number) => { const rect = splitterRef.current?.parentElement?.getBoundingClientRect(); if (rect) setChatWidth(Math.max(32, Math.min(60, (clientX - rect.left) / rect.width * 100))); };
-  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew, organizeChapters }}>
+  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew, organizeChapters, recoverChapters }}>
     <div className={cx('app-shell', state.page === 'create' && !project && 'is-home')}>
       {!state.account.signedIn ? <LoginPage /> : <>
         <nav className="tool-rail" aria-label="主导航"><Button variant="ghost" className="brand-button" aria-label="Talewick 创作首页" onClick={startNew}><Logo /></Button><div className="rail-main">

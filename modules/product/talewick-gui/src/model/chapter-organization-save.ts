@@ -1,30 +1,46 @@
 import {saveState} from './store.ts';
 import {applyChapterOrganization, type ChapterOrganizationPlan} from './chapter-organization.ts';
-import type {AppState, Chapter} from './types.ts';
+import {applyChapterRecovery, type ChapterRecoveryPlan} from './chapter-recovery.ts';
+import type {AppState, Chapter, Project} from './types.ts';
 
 export type ChapterOrganizationSaveResult = {ok: true; state: AppState} | {ok: false; error: string};
 
-/** Persist the complete structural edit before exposing it to the workspace. */
+type Persist = (next: AppState) => {ok: boolean; error?: string};
 export function persistChapterOrganization(
   current: AppState,
   plan: ChapterOrganizationPlan,
   chapters: readonly Chapter[],
-  persist: (next: AppState) => {ok: boolean; error?: string} = saveState,
+  persist: Persist = saveState,
 ): ChapterOrganizationSaveResult {
+  return persistStructure(current, plan.projectId, project => applyChapterOrganization(project, plan, chapters), persist);
+}
+
+export function persistChapterRecovery(
+  current: AppState,
+  plan: ChapterRecoveryPlan,
+  ids: readonly string[],
+  afterId: string | null,
+  persist: Persist = saveState,
+): ChapterOrganizationSaveResult {
+  return persistStructure(current, plan.projectId, project => applyChapterRecovery(project, plan, ids, afterId), persist);
+}
+
+/** Persist both snapshots and the new manuscript before exposing the change to the workspace. */
+function persistStructure(current: AppState, projectId: string, apply: (project: Project) => boolean, persist: Persist): ChapterOrganizationSaveResult {
   try {
-    if (current.activeProjectId !== plan.projectId) return {ok: false, error: '当前作品已切换，请重新打开章节整理。'};
+    if (current.activeProjectId !== projectId) return {ok: false, error: '当前作品已切换，请重新选择稿件。'};
     const next = structuredClone(current);
-    const matches = next.projects.filter(project => project.id === plan.projectId);
-    if (matches.length !== 1 || !applyChapterOrganization(matches[0], plan, chapters)) {
-      return {ok: false, error: '稿件或任务状态已变化，或整理内容无效，请取消后重新打开。'};
+    const matches = next.projects.filter(project => project.id === projectId);
+    if (matches.length !== 1 || !apply(matches[0])) {
+      return {ok: false, error: '存稿、当前稿件或任务状态已变化，或选择无效。请取消后重新核对。'};
     }
     // A previous quotation belongs to the old manuscript structure.
     next.quote = '';
     delete next.quoteSource;
     const result = persist(next);
-    if (!result.ok) return {ok: false, error: result.error || '章节整理未保存，请检查本地存储后重试。'};
+    if (!result.ok) return {ok: false, error: result.error || '章节变更未保存，请检查本地存储后重试。'};
     return {ok: true, state: next};
   } catch {
-    return {ok: false, error: '章节整理未保存，请检查本地存储后重试。'};
+    return {ok: false, error: '章节变更未保存，请检查本地存储后重试。'};
   }
 }

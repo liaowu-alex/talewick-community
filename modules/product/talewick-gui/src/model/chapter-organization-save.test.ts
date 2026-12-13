@@ -3,7 +3,8 @@ import test from 'node:test';
 import {createProject} from './seed.ts';
 import {loadState, saveState, prepareVersionRestore, applyVersionRestore} from './store.ts';
 import {prepareChapterOrganization, createOrganizationChapter} from './chapter-organization.ts';
-import {persistChapterOrganization} from './chapter-organization-save.ts';
+import {prepareChapterRecovery} from './chapter-recovery.ts';
+import {persistChapterRecovery, persistChapterOrganization} from './chapter-organization-save.ts';
 
 function fixture() {
   const state = loadState({getItem: () => null, setItem: () => {}});
@@ -74,4 +75,73 @@ test('late source changes, missing/ambiguous projects and switching active work 
     assert.equal(persistChapterOrganization(state, plan, candidate, () => {writes++; return {ok: true};}).ok, false);
     assert.equal(writes, 0);assert.deepEqual(state, before);
   }
+});
+
+test('recover an actual removed chapter after later edits, without reverting the rest of the manuscript', () => {
+  const {state, project, plan, candidate} = fixture();
+  let disk = '';
+  const storage = {getItem: () => disk, setItem: (_key: string, value: string) => {disk = value;}};
+  const save = (next: typeof state) => saveState(next, storage);
+  const organized = persistChapterOrganization(state, plan, candidate, save);
+  assert.ok(organized.ok);
+  const live = loadState(storage);
+  const manuscript = live.projects[0];
+  manuscript.title = '整理后重新命名';
+  manuscript.chapters[1].body = '新增章已经写完。';
+  manuscript.chapters[2].body = '第一章也重新改过。';
+  live.quote = '重新改过';
+  live.quoteSource = {chapterId: 'a', start: 5};
+  assert.ok(save(live).ok);
+  const baseline = structuredClone(live), originalDisk = disk;
+  const recovery = prepareChapterRecovery(manuscript, plan.beforeVersionId)!;
+  assert.ok(recovery);
+  const anchor = manuscript.chapters[1].id;
+  for (const fail of [() => ({ok: false}), () => {throw new Error('storage exception');}]) {
+    const result = persistChapterRecovery(live, recovery, ['b'], anchor, fail);
+    assert.equal(result.ok, false);
+    assert.equal('state' in result, false);
+    assert.deepEqual(live, baseline);
+    assert.equal(disk, originalDisk);
+  }
+  const result = persistChapterRecovery(live, recovery, ['b'], anchor, save);
+  assert.ok(result.ok);
+  const saved = loadState(storage);
+  const expected = [candidate[0], manuscript.chapters[1], project.chapters[1], manuscript.chapters[2]];
+  assert.deepEqual(saved.projects[0].chapters, expected);
+  assert.equal(saved.projects[0].title, manuscript.title);
+  assert.equal(saved.projects[0].selectedChapter, 2);
+  assert.equal(saved.quote, '');
+  assert.equal(saved.quoteSource, undefined);
+  assert.deepEqual(saved.projects[1], baseline.projects[1]);
+  const versions = saved.projects[0].versions;
+  assert.deepEqual(versions.slice(0, -2), manuscript.versions);
+  assert.deepEqual(versions.at(-2)!.chapters, manuscript.chapters);
+  assert.deepEqual(versions.at(-1)!.chapters, expected);
+  assert.equal(prepareChapterRecovery(saved.projects[0], plan.beforeVersionId), null);
+  const undo = prepareVersionRestore(saved.projects[0], recovery.beforeVersionId)!;
+  assert.ok(undo && applyVersionRestore(saved.projects[0], undo));
+  assert.deepEqual(saved.projects[0].chapters, manuscript.chapters);
+  assert.deepEqual(live, baseline);
+});
+
+test('recheck live source, active identity and insertion anchor before a recovery write', () => {
+  const {state, project} = fixture();
+  project.chapters.splice(1, 1);
+  const plan = prepareChapterRecovery(project, 'old')!;
+  assert.ok(plan);
+  let writes = 0;
+  for (const change of [
+    (s: typeof state) => {s.activeProjectId = s.projects[1].id;},
+    (s: typeof state) => {s.projects.push(structuredClone(s.projects[0]));},
+    (s: typeof state) => {s.projects[0].versions[0].chapters[1].body += '新版本';},
+    (s: typeof state) => {s.projects[0].chapters.shift();},
+  ]) {
+    const live = structuredClone(state);
+    change(live);
+    const before = structuredClone(live);
+    const result = persistChapterRecovery(live, plan, ['b'], 'a', () => {writes++; return {ok: true};});
+    assert.equal(result.ok, false);
+    assert.deepEqual(live, before);
+  }
+  assert.equal(writes, 0);
 });
