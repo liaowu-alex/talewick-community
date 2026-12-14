@@ -1,3 +1,4 @@
+import {applyReplace, type ReplacePlan, type ReplaceQuery} from './manuscript-replace.ts';
 import {saveState} from './store.ts';
 import {applyChapterOrganization, type ChapterOrganizationPlan} from './chapter-organization.ts';
 import {applyChapterRecovery, type ChapterRecoveryPlan} from './chapter-recovery.ts';
@@ -12,7 +13,7 @@ export function persistChapterOrganization(
   chapters: readonly Chapter[],
   persist: Persist = saveState,
 ): ChapterOrganizationSaveResult {
-  return persistStructure(current, plan.projectId, project => applyChapterOrganization(project, plan, chapters), persist);
+  return persistManuscriptChange(current, plan.projectId, project => applyChapterOrganization(project, plan, chapters), persist);
 }
 
 export function persistChapterRecovery(
@@ -22,11 +23,21 @@ export function persistChapterRecovery(
   afterId: string | null,
   persist: Persist = saveState,
 ): ChapterOrganizationSaveResult {
-  return persistStructure(current, plan.projectId, project => applyChapterRecovery(project, plan, ids, afterId), persist);
+  return persistManuscriptChange(current, plan.projectId, project => applyChapterRecovery(project, plan, ids, afterId), persist);
+}
+
+export function persistManuscriptReplace(
+  current: AppState,
+  plan: ReplacePlan,
+  query: ReplaceQuery,
+  indices: readonly number[],
+  persist: Persist = saveState,
+): ChapterOrganizationSaveResult {
+  return persistManuscriptChange(current, plan.projectId, project => applyReplace(project, plan, query, indices), persist);
 }
 
 /** Persist both snapshots and the new manuscript before exposing the change to the workspace. */
-function persistStructure(current: AppState, projectId: string, apply: (project: Project) => boolean, persist: Persist): ChapterOrganizationSaveResult {
+function persistManuscriptChange(current: AppState, projectId: string, apply: (project: Project) => boolean, persist: Persist): ChapterOrganizationSaveResult {
   try {
     if (current.activeProjectId !== projectId) return {ok: false, error: '当前作品已切换，请重新选择稿件。'};
     const next = structuredClone(current);
@@ -34,7 +45,7 @@ function persistStructure(current: AppState, projectId: string, apply: (project:
     if (matches.length !== 1 || !apply(matches[0])) {
       return {ok: false, error: '存稿、当前稿件或任务状态已变化，或选择无效。请取消后重新核对。'};
     }
-    // A previous quotation belongs to the old manuscript structure.
+    // A previous quotation refers to offsets in the old manuscript.
     next.quote = '';
     delete next.quoteSource;
     const result = persist(next);

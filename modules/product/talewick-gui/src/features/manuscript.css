@@ -68,12 +68,12 @@
 .tw-manuscript-diff-legend span:last-child { color:var(--color-status-lime-text); }
 .tw-manuscript-diff-legend span::before { content:''; width:.5rem; height:.5rem; border-radius:.125rem; background:currentColor; }
 .tw-manuscript-history-change { padding:0 0 1.5rem; margin:0 0 1.5rem; border-bottom:1px solid var(--color-separator-border); }
-@container manuscript (max-width:32rem) {
+@container manuscript (max-width:39rem) {
   .tw-manuscript-book-heading { padding-inline:1.5rem; }
   .tw-manuscript-article { padding-inline:1.5rem; }
   .tw-manuscript-mode-row { gap:.5rem; flex-wrap:wrap; }
   .tw-manuscript-mode-row > div:first-child { flex:1 0 100%; }
-  .tw-manuscript-tools { flex-wrap:wrap; }
+  .tw-manuscript-tools { flex-wrap:wrap; max-width:100%; }
   .tw-manuscript-mode-list [role="tab"] { padding-inline:.75rem; }
   .tw-manuscript-review-all { flex-basis:100%; }
 }
@@ -101,4 +101,15 @@
 }
 @media (max-height: 32rem) {
   .tw-manuscript-version-dialog .tw-archive-inspector-body { min-height:14rem; }
+}
+
+/* On short screens leave room to read even when a save error wraps. */
+.tw-replace-preview { overflow-y:auto; }
+.tw-replace-preview.tw-archive-inspector .tw-archive-inspector-body {
+  min-height: min(12rem, 50dvh);
+  container: replace-reader / size;
+  overscroll-behavior:auto;
+}
+@container replace-reader (max-height: 20rem) {
+  .tw-replace-preview .sticky { position:static; }
 }

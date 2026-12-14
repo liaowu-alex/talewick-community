@@ -6,12 +6,14 @@ import {findManuscriptMatches, type ManuscriptMatch} from '@/model/manuscript-fi
 import type {Version} from '@/model/types';
 import {cx} from '@/utils/cx';
 
-export function SavedManuscriptPreview({version}: {version: Version}) {
+type PreviewProps = {version: Version; changes?: readonly ManuscriptMatch[]};
+
+export function SavedManuscriptPreview({version, changes}: PreviewProps) {
   // Include content so even an in-place update cannot reuse old match offsets.
-  return <SavedManuscriptSession key={JSON.stringify(version)} version={version}/>;
+  return <SavedManuscriptSession key={JSON.stringify([version, changes])} version={version} changes={changes}/>;
 }
 
-function SavedManuscriptSession({version}: {version: Version}) {
+function SavedManuscriptSession({version, changes}: PreviewProps) {
   const [index, setIndex] = useState(0);
   const [located, setLocated] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -19,6 +21,7 @@ function SavedManuscriptSession({version}: {version: Version}) {
   const [multilinePaste, setMultilinePaste] = useState(false);
   const [result, setResult] = useState<ReturnType<typeof findManuscriptMatches> | null>(null);
   const [selectedMatch, setSelectedMatch] = useState(-1);
+  const highlights = searchOpen ? result?.matches : changes;
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const marks = useRef<Array<HTMLElement | null>>([]);
   const navigation = useRef<HTMLElement | null>(null);
@@ -51,7 +54,8 @@ function SavedManuscriptSession({version}: {version: Version}) {
       if (placement === 'control' && firstLine.top >= bodyRect.top + topPadding
         && firstLine.bottom <= bodyRect.bottom - (parseFloat(bodyStyle.paddingBottom) || 0)) return;
       const toolbar = searchNavigation.current ?? navigation.current;
-      const toolbarHeight = placement === 'text' ? toolbar?.getBoundingClientRect().height ?? 0 : 0;
+      const toolbarHeight = placement === 'text' && toolbar && getComputedStyle(toolbar).position === 'sticky'
+        ? toolbar.getBoundingClientRect().height : 0;
       const offset = toolbarHeight + topPadding + 16;
       body.scrollTo({top: body.scrollTop + firstLine.top - bodyRect.top - offset, behavior: 'instant'});
     });
@@ -87,7 +91,7 @@ function SavedManuscriptSession({version}: {version: Version}) {
   }
 
   function locateMatch(nextMatch: number) {
-    const match = result?.matches[nextMatch];
+    const match = highlights?.[nextMatch];
     if (!match) return;
     setSelectedMatch(nextMatch);
     setIndex(match.chapterIndex);
@@ -96,19 +100,22 @@ function SavedManuscriptSession({version}: {version: Version}) {
   }
 
   function renderText(text: string, chapterIndex: number, field: ManuscriptMatch['field']) {
-    if (!result?.matches.length) return text;
+    if (!highlights?.length) return text;
     let cursor = 0;
-    const parts = result.matches.map((match, matchIndex) => {
+    const parts = highlights.map((match, matchIndex) => {
       if (match.chapterIndex !== chapterIndex || match.field !== field) return null;
       const before = text.slice(cursor, match.start);
       cursor = match.end;
       const selected = matchIndex === selectedMatch;
       return <Fragment key={matchIndex}>{before}<mark
         ref={element => { marks.current[matchIndex] = element; }}
-        data-search-match={matchIndex}
+        data-search-match={searchOpen ? matchIndex : undefined}
+        data-change-index={searchOpen ? undefined : matchIndex}
+        aria-label={match.start === match.end ? `第 ${matchIndex + 1} 处删除位置` : undefined}
         aria-current={selected ? 'true' : undefined}
         tabIndex={selected ? -1 : undefined}
         className={cx('bg-status-yellow-background text-status-yellow-text box-decoration-clone',
+          match.start === match.end && 'inline-block h-5 border-l-2 border-border-focus-ring align-text-bottom',
           selected && 'outline-2 outline-border-focus-ring')}
       >{text.slice(match.start, match.end)}</mark></Fragment>;
     });
@@ -137,10 +144,20 @@ function SavedManuscriptSession({version}: {version: Version}) {
         <Button type="button" variant="secondary" disabled={count === 0 || index === 0} onClick={() => locate(index - 1)}>上一章</Button>
         <Button type="button" variant="secondary" disabled={index >= count - 1} onClick={() => locate(index + 1)}>下一章</Button>
         {!searchOpen && <Button ref={searchButton} type="button" variant="secondary" onClick={() => {
+          setSelectedMatch(-1);
           setSearchOpen(true);
           focusInPane(() => searchInput.current, 'control');
         }}>查找本稿</Button>}
       </div>
+      {!searchOpen && changes && changes.length > 0 && <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="small" variant="secondary" disabled={selectedMatch <= 0}
+          onClick={() => locateMatch(selectedMatch - 1)}>上一处改动</Button>
+        <Button type="button" size="small" variant="secondary" disabled={selectedMatch >= changes.length - 1}
+          onClick={() => locateMatch(selectedMatch + 1)}>下一处改动</Button>
+        <span role="status" className="text-body-2-regular text-text-secondary">
+          {selectedMatch < 0 ? `共 ${changes.length} 处改动` : `第 ${selectedMatch + 1} / ${changes.length} 处改动`}
+        </span>
+      </div>}
       <p role="status" className="text-body-2-regular text-text-secondary">{located ? `已定位第 ${index + 1} / ${count} 章` : `共 ${count} 章`}</p>
     </section>
     <section aria-label={searchOpen ? '存稿内查找' : undefined}>

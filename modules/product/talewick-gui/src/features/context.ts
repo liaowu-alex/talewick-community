@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { AppState, Chapter } from '@/model/types';
 import type {ChapterOrganizationPlan} from '@/model/chapter-organization';
+import type {ReplacePlan, ReplaceQuery} from '@/model/manuscript-replace';
 import type {ChapterRecoveryPlan} from '@/model/chapter-recovery';
 
 export interface WorkspaceActions {
@@ -9,6 +10,7 @@ export interface WorkspaceActions {
   notify: (message: string) => void;
   openProject: (id: string) => void;
   startNew: () => void;
+  replaceText?: (plan: ReplacePlan, query: ReplaceQuery, indices: readonly number[]) => {ok: boolean; error?: string};
   recoverChapters?: (plan: ChapterRecoveryPlan, ids: readonly string[], afterId: string | null) => {ok: boolean; error?: string};
   organizeChapters?: (plan: ChapterOrganizationPlan, chapters: readonly Chapter[]) => {ok: boolean; error?: string};
 }
