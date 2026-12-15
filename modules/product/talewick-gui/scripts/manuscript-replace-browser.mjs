@@ -207,7 +207,9 @@ async function exercise(page) {
   await history.getByRole('button', {name: '关闭窗口', exact: true}).click();
   await page.getByRole('tab', {name: '编辑', exact: true}).click();
   const editor = page.getByRole('textbox', {name: '章节正文', exact: true});
-  const editedBody = '替换后继续写。\n不改写初始替换快照。'; await editor.fill(editedBody);
+  const continuation = '\n替换后继续写。\n不改写初始替换快照。';
+  const editedBody = expected[0].body.replaceAll('\r\n', '\n') + continuation;
+  await editor.fill(editedBody);
   assert.equal(await entry.isDisabled(), true, 'unsaved session edits block replacement');
   await page.getByRole('button', {name: '保存版本', exact: true}).click();
   await page.waitForFunction(({key, body}) => JSON.parse(localStorage.getItem(key)).projects[0].chapters[0]?.body === body, {key: storageKey, body: editedBody});
@@ -217,6 +219,29 @@ async function exercise(page) {
   assert.deepEqual(final.chapters, [{...expected[0], body: editedBody}, expected[1], expected[2]]);
   assert.deepEqual(final.versions.slice(0, 3), saved.versions);
   for (const field of ['runtime', 'runtimeHistory', 'messages', 'pendingEdits']) assert.deepEqual(final[field], original[field]);
+  await checkReport();
+
+  // Undo only the first replacement from the real before snapshot. Keep the
+  // new paragraph, the editor's LF line endings and the second chapter edit.
+  await page.getByRole('button', {name: '版本记录', exact: true}).click();
+  await history.locator('[aria-label="选择历史版本"] button[aria-pressed]')
+    .filter({has: page.getByText(before.label, {exact: true})}).click();
+  const restore = name => history.getByRole('button', {name, exact: true});
+  await restore('恢复正文片段').click();
+  await history.getByRole('checkbox').first().locator('xpath=ancestor::label[1]').click();
+  await restore('预览恢复后全文').click();
+  const recovered = [{...chapters[0], body: chapters[0].body.replaceAll('\r\n', '\n') + continuation}, expected[1], expected[2]];
+  assert.deepEqual(await history.locator('p.font-story').allTextContents(), recovered.map(ch => ch.body));
+  await restore('确认恢复并保存').click();
+  await history.waitFor({state: 'hidden'});
+  await page.reload();
+  await page.getByTestId('manuscript-prose').filter({visible: true}).waitFor();
+  const restored = (await state(page)).projects[0];
+  assert.deepEqual(restored.chapters, recovered);
+  assert.equal(restored.versions.length, final.versions.length + 2);
+  assert.deepEqual(restored.versions.slice(0, -2), final.versions);
+  assert.deepEqual(restored.versions.at(-2).chapters, final.chapters);
+  assert.deepEqual(restored.versions.at(-1).chapters, recovered);
   await checkReport();
 }
 

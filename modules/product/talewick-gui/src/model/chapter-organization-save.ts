@@ -1,3 +1,4 @@
+import {applyFragmentRestore, type FragmentRestorePlan} from './fragment-restore.ts';
 import {applyReplace, type ReplacePlan, type ReplaceQuery} from './manuscript-replace.ts';
 import {saveState} from './store.ts';
 import {applyChapterOrganization, type ChapterOrganizationPlan} from './chapter-organization.ts';
@@ -24,6 +25,15 @@ export function persistChapterRecovery(
   persist: Persist = saveState,
 ): ChapterOrganizationSaveResult {
   return persistManuscriptChange(current, plan.projectId, project => applyChapterRecovery(project, plan, ids, afterId), persist);
+}
+
+export function persistFragmentRestore(
+  current: AppState,
+  plan: FragmentRestorePlan,
+  indices: readonly number[],
+  persist: Persist = saveState,
+): ChapterOrganizationSaveResult {
+  return persistManuscriptChange(current, plan.projectId, project => applyFragmentRestore(project, plan, indices), persist);
 }
 
 export function persistManuscriptReplace(

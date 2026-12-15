@@ -21,7 +21,8 @@ import { createId, createProject } from '@/model/seed';
 import {persistManuscriptCopy} from '@/model/manuscript-copy';
 import type {ChapterRecoveryPlan} from '@/model/chapter-recovery';
 import type {ReplacePlan, ReplaceQuery} from '@/model/manuscript-replace';
-import {persistManuscriptReplace, persistChapterOrganization, persistChapterRecovery, type ChapterOrganizationSaveResult} from '@/model/chapter-organization-save';
+import type {FragmentRestorePlan} from '@/model/fragment-restore';
+import {persistFragmentRestore, persistManuscriptReplace, persistChapterOrganization, persistChapterRecovery, type ChapterOrganizationSaveResult} from '@/model/chapter-organization-save';
 import type {ChapterOrganizationPlan} from '@/model/chapter-organization';
 import type {Chapter} from '@/model/types';
 import { applyConversationTurn, applyRuntimeTask, attachConversationTask, beginRuntimeTask, clearHomeContext, clearSubmittedConversationQuote, loadStateDetailed, pendingEdits, saveState } from '@/model/store';
@@ -188,6 +189,8 @@ export default function App() {
     publishManuscriptChange(persistChapterOrganization(stateRef.current, plan, chapters)), [publishManuscriptChange]);
   const recoverChapters = useCallback((plan: ChapterRecoveryPlan, ids: readonly string[], afterId: string | null) =>
     publishManuscriptChange(persistChapterRecovery(stateRef.current, plan, ids, afterId)), [publishManuscriptChange]);
+  const restoreFragments = useCallback((plan: FragmentRestorePlan, indices: readonly number[]) =>
+    publishManuscriptChange(persistFragmentRestore(stateRef.current, plan, indices)), [publishManuscriptChange]);
   const replaceText = useCallback((plan: ReplacePlan, query: ReplaceQuery, indices: readonly number[]) =>
     publishManuscriptChange(persistManuscriptReplace(stateRef.current, plan, query, indices)), [publishManuscriptChange]);
   const checkConnection = useCallback(async () => {
@@ -455,7 +458,7 @@ export default function App() {
     finally { pendingRequests.current.delete(p.id); }
   };
   const resizeFromPointer = (clientX: number) => { const rect = splitterRef.current?.parentElement?.getBoundingClientRect(); if (rect) setChatWidth(Math.max(32, Math.min(60, (clientX - rect.left) / rect.width * 100))); };
-  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew, organizeChapters, recoverChapters, replaceText }}>
+  return <MotionConfig reducedMotion={state.settings.reduceMotion ? 'always' : 'user'}><WorkspaceContext.Provider value={{ state, update, notify, openProject, startNew, organizeChapters, recoverChapters, replaceText, restoreFragments }}>
     <div className={cx('app-shell', state.page === 'create' && !project && 'is-home')}>
       {!state.account.signedIn ? <LoginPage /> : <>
         <nav className="tool-rail" aria-label="主导航"><Button variant="ghost" className="brand-button" aria-label="Talewick 创作首页" onClick={startNew}><Logo /></Button><div className="rail-main">

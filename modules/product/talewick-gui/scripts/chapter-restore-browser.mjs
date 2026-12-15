@@ -71,13 +71,18 @@ async function exercise(page) {
   await page.getByRole('button', {name: '版本记录', exact: true}).click();
   await dialog.getByRole('button').filter({hasText: source.label}).click();
   await dialog.getByRole('button', {name: '对比版本', exact: true}).click();
-  const target = dialog.getByRole('combobox', {name: '对比目标'});
-  assert.equal(await target.inputValue(), 'current');
-  const option = target.getByRole('option', {name: new RegExp(alternate.label)});
-  await target.selectOption({label: await option.evaluate(item => item.label)});
+  const target = dialog.getByRole('button', {name: /对比目标$/});
+  const chooseTarget = async name => {
+    await target.click();
+    const list = page.getByRole('listbox');
+    await list.getByRole('option', {name}).click();
+    await list.waitFor({state: 'hidden'});
+  };
+  assert.equal((await target.textContent()).trim(), '当前稿件');
+  await chooseTarget(new RegExp(alternate.label));
   await chapterRow(saved.title).waitFor();
   assert.equal(await dialog.getByRole('button', restore).count(), 0, 'saved-to-saved comparison');
-  await target.selectOption('current');
+  await chooseTarget('当前稿件');
   for (const chapter of [moved, added, removed]) {
     const row = chapterRow(chapter.title);
     await row.waitFor();
