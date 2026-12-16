@@ -29,7 +29,8 @@ function Harness() {
  <button onClick={()=>setSourceId(b.id)}>切换来源prop</button>
  <button onClick={()=>setProject(p=>({...p,chapters:[]}))}>清空当前正文</button>
  <output aria-label="恢复调用">{JSON.stringify(calls)}</output>
- <SavedVersionComparison source={source} project={project} onRestoreChapter={id=>setCalls(x=>[...x,id])}/>
+ <SavedVersionComparison source={source} project={project} onRestoreChapter={id=>setCalls(x=>[...x,id])}
+   onRestoreFragments={id=>setCalls(x=>[...x,[source.id,id]])}/>
  </>;
 }
 createRoot(document.getElementById('root')).render(<Harness/>);
@@ -51,6 +52,7 @@ try {
  const query=page.getByRole('textbox',{name:'按章名筛选差异',exact:true});
  const report=page.getByRole('region',{name:'对比报告导出预览',exact:true});
  const restore=page.getByRole('button',{name:'恢复本章',exact:true});
+ const fragments=page.getByRole('button',{name:'恢复本章片段',exact:true});
  const direction=page.getByText(/^比较方向：/);
  async function choose(label) {
    await target.click();await page.getByRole('option',{name:label,exact:true}).click();
@@ -58,6 +60,7 @@ try {
  async function stale() {
    await page.getByRole('alert').waitFor();
    assert.match(await page.getByRole('alert').textContent(),/来源已变化|移除|无效/);
+   assert.equal(await fragments.count(),0);
    assert.equal(await query.count(),0);
    assert.equal(await report.count(),0);
    assert.equal(await page.locator('.tw-manuscript-history-change').count(),0);
@@ -80,6 +83,7 @@ try {
  await click('重新对比');await query.waitFor();
  assert.ok((await page.getByRole('region',{name:'同名存稿（存稿 2）正文',exact:true}).textContent()).includes('乙稿已修改'));
  await choose('当前稿件');
+ assert.equal(await fragments.count(),0);
  assert.equal(await restore.count(),0,'swapped source cannot use callback bound to original source');
  await click('导出对比报告');await report.waitFor();await click('清空当前正文');await stale();
  await choose('同名存稿（存稿 1）');await query.waitFor();
@@ -100,6 +104,10 @@ try {
  assert.equal(await direction.textContent(),'比较方向：从同名存稿（存稿 2）到当前稿件');
  assert.equal(await report.count(),0);assert.equal(await restore.count(),1);
  assert.equal(await page.getByLabel('恢复调用',{exact:true}).textContent(),'[]');
+ await fragments.click();
+ assert.deepEqual(JSON.parse(await page.getByLabel('恢复调用',{exact:true}).textContent()),[['saved:second','chapter']]);
+ await click('同ID修改乙稿');await stale();
+ await click('重新对比');await fragments.waitFor();
  assert.equal(downloads,0);assert.deepEqual(errors,[]);assert.deepEqual(requests,[]);
  console.log('PASS saved comparison: current/history defaults; same-label disambiguation; swap and selector sync; stale body/removal/current-empty removes diff/report; explicit reprepare; empty/duplicate targets; source prop reset; restore scope; no downloads/network');
 } finally {

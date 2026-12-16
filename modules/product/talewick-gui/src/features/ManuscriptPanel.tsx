@@ -1,7 +1,7 @@
 import {ManuscriptReplaceDialog} from './ManuscriptReplaceDialog';
 import {canApplyReplace, prepareReplace, type ReplacePlan, type ReplaceQuery} from '@/model/manuscript-replace';
 import {FragmentRestorePreview} from './FragmentRestorePreview';
-import {prepareFragmentRestore, canApplyFragmentRestore, type FragmentRestorePlan} from '@/model/fragment-restore';
+import {prepareChapterFragmentRestore, prepareFragmentRestore, canApplyFragmentRestore, type FragmentRestorePlan} from '@/model/fragment-restore';
 import {ChapterRecoveryPreview} from './ChapterRecoveryPreview';
 import {prepareChapterRecovery, canApplyChapterRecovery, type ChapterRecoveryPlan} from '@/model/chapter-recovery';
 import {SavedVersionComparison} from './SavedVersionComparison';
@@ -127,6 +127,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   const [forkPlan, setForkPlan] = useState<VersionForkPlan | null>(null);
   const [checkpointPlan, setCheckpointPlan] = useState<CheckpointPlan | null>(null);
   const [versionExportPlan, setVersionExportPlan] = useState<VersionExportPlan | null>(null);
+  const fragmentTrigger = useRef<HTMLElement | null>(null);
   const [fragmentPlan, setFragmentPlan] = useState<FragmentRestorePlan | null>(null);
   const [recoveryPlan, setRecoveryPlan] = useState<ChapterRecoveryPlan | null>(null);
   const [restorePlan, setRestorePlan] = useState<ChapterRestorePlan | null>(null);
@@ -374,12 +375,26 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     return renamed;
   }
 
-  function startFragmentRestore() {
-    if (!selectedVersion || dialog !== 'versions' || structureBlocked || !restoreFragments) return;
-    const plan = prepareFragmentRestore(project, selectedVersion.id);
+  function startFragmentRestore(chapterId?: string, trigger?: HTMLElement) {
+    if (!selectedVersion || dialog !== 'versions' || structureBlocked || !restoreFragments || inVersionAction) return;
+    const plan = chapterId === undefined
+      ? prepareFragmentRestore(project, selectedVersion.id)
+      : prepareChapterFragmentRestore(project, selectedVersion.id, chapterId);
     if (!plan) { notify('无法恢复片段，请检查所选存稿与当前稿的章节信息，每份最多支持 300 章。'); return; }
     setVersionId(selectedVersion.id);
+    fragmentTrigger.current = trigger ?? null;
     setFragmentPlan(plan);
+  }
+
+  function cancelFragmentRestore() {
+    const trigger = fragmentTrigger.current;
+    fragmentTrigger.current = null;
+    setFragmentPlan(null);
+    if (trigger) requestAnimationFrame(() => {
+      if (!trigger.isConnected) return;
+      trigger.focus({preventScroll: true});
+      trigger.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    });
   }
 
   function confirmFragmentRestore(indices: readonly number[]) {
@@ -389,6 +404,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     }
     const result = restoreFragments(fragments, indices);
     if (!result.ok) return result;
+    fragmentTrigger.current = null;
     setFragmentPlan(null);
     setVersionId(null);
     setVersionCompare(false);
@@ -808,12 +824,12 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
       <div className="mb-6 flex items-center gap-4 rounded-3xl border border-border-button-default bg-tw-glass p-4"><RiFileTextLine className="size-8 text-tw-warm" /><div><p className="text-headline-medium">{project.title}</p><p className="text-body-2-regular text-text-secondary">{project.chapters.length} 章 · {hanCharacterCount(project.chapters.map(item => item.body).join('')).toLocaleString()} 汉字</p></div></div>
       <div className="grid grid-cols-2 gap-4">{(['txt', 'md'] as const).map(format => <Button key={format} variant="secondary" leadingIcon={RiDownload2Line} onClick={() => { downloadText(`${project.title}.${format}`, exportManuscript(project, format)); setDialog(null); notify('稿件已导出。'); }}>{format === 'txt' ? '纯文本 TXT' : 'Markdown'}</Button>)}</div>
     </DialogShell>
-    <DialogShell title={restoredFragments ? '正文片段已恢复' : fragments ? '恢复正文片段' : recovery ? '取回缺失章节' : versionExportPreview ? '导出所选存稿' : checkpointPreview ? '保存命名存稿' : forkPreview ? '从存稿新建作品' : wholePreview ? '恢复整稿' : preview ? '恢复一个章节' : dialog === 'report-version' ? '查看对应存稿' : '每一次落笔，都有迹可循。'} description={inVersionAction ? undefined : dialog === 'report-version' ? '只读查看存稿及其评阅报告。' : '恢复历史版本时，当前稿件也会保留一份副本。'} open={versionDialogOpen} onClose={() => { if (fragments) { setFragmentPlan(null); return; } if (recovery) { setRecoveryPlan(null); return; } setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setDialog(null); }} className="tw-manuscript-version-dialog" footer={inVersionAction ? undefined : dialog === 'report-version' ? <>{selectedVersion && <Button variant="secondary" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button>}<Button onClick={() => setDialog(null)}>返回当前稿</Button></> : selectedVersion ? <><Button variant="ghost" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button><Button variant="secondary" onClick={previewVersionFork}>以此存稿新建作品</Button><Button variant="primary" leadingIcon={RiHistoryLine} disabled={JSON.stringify(selectedVersion.chapters) === JSON.stringify(project.chapters) && (!selectedVersion.title || selectedVersion.title === project.title)} onClick={previewVersionRestore}>{versionCompare ? `恢复列表所选存稿「${selectedVersion.label}」` : '恢复此版本'}</Button></> : undefined}>
+    <DialogShell title={restoredFragments ? '正文片段已恢复' : fragments ? '恢复正文片段' : recovery ? '取回缺失章节' : versionExportPreview ? '导出所选存稿' : checkpointPreview ? '保存命名存稿' : forkPreview ? '从存稿新建作品' : wholePreview ? '恢复整稿' : preview ? '恢复一个章节' : dialog === 'report-version' ? '查看对应存稿' : '每一次落笔，都有迹可循。'} description={inVersionAction ? undefined : dialog === 'report-version' ? '只读查看存稿及其评阅报告。' : '恢复历史版本时，当前稿件也会保留一份副本。'} open={versionDialogOpen} onClose={() => { if (fragments) { cancelFragmentRestore(); return; } if (recovery) { setRecoveryPlan(null); return; } setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setDialog(null); }} className="tw-manuscript-version-dialog" footer={inVersionAction ? undefined : dialog === 'report-version' ? <>{selectedVersion && <Button variant="secondary" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button>}<Button onClick={() => setDialog(null)}>返回当前稿</Button></> : selectedVersion ? <><Button variant="ghost" leadingIcon={RiDownload2Line} onClick={previewVersionExport}>导出所选存稿</Button><Button variant="secondary" onClick={previewVersionFork}>以此存稿新建作品</Button><Button variant="primary" leadingIcon={RiHistoryLine} disabled={JSON.stringify(selectedVersion.chapters) === JSON.stringify(project.chapters) && (!selectedVersion.title || selectedVersion.title === project.title)} onClick={previewVersionRestore}>{versionCompare ? `恢复列表所选存稿「${selectedVersion.label}」` : '恢复此版本'}</Button></> : undefined}>
       {dialog === 'versions' && !inVersionAction &&
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <Button variant="secondary" leadingIcon={RiSaveLine} onClick={previewCheckpoint}>保存当前稿件为新存稿</Button>
           {selectedVersion && restoreFragments && <Button variant="secondary" disabled={structureBlocked}
-            onClick={startFragmentRestore}>恢复正文片段</Button>}
+            onClick={() => startFragmentRestore()}>恢复正文片段</Button>}
           {selectedVersion && recoverChapters && <>
             <Button variant="secondary" disabled={Boolean(recoveryHint)} onClick={startChapterRecovery}>取回缺失章节</Button>
             <p className="min-w-0 wrap-anywhere text-body-2-regular text-text-secondary">
@@ -821,10 +837,16 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
             </p>
           </>}
         </div>}
-      {restoredFragments ? <p role="status" className="text-body-regular">已保存恢复前后的两份完整存稿。</p>
-        : fragments ? <FragmentRestorePreview plan={fragments} blocked={fragmentBlocked}
+      {fragments && <FragmentRestorePreview plan={fragments} blocked={fragmentBlocked}
         sourceNumber={project.versions.findIndex(item => item.id === fragments.source.id) + 1}
-        onConfirm={confirmFragmentRestore} onCancel={() => setFragmentPlan(null)} />
+        onCompare={() => {
+          if (fragmentBlocked || fragments.scopeChapterId) return;
+          setFragmentPlan(null);
+          setVersionCompare(true);
+        }}
+        onConfirm={confirmFragmentRestore} onCancel={cancelFragmentRestore} />}
+      {restoredFragments ? <p role="status" className="text-body-regular">已保存恢复前后的两份完整存稿。</p>
+        : fragments && !fragments.scopeChapterId ? null
         : recovery ? <ChapterRecoveryPreview plan={recovery} blocked={recoveryBlocked}
         onConfirm={confirmChapterRecovery} onCancel={() => setRecoveryPlan(null)} />
         : versionExportPreview ? <VersionExportPreview key={versionExportPreview.version.id} plan={versionExportPreview}
@@ -842,12 +864,14 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
         : preview ? <ChapterRestorePreview plan={preview} blocked={restoreBlocked}
         pendingCount={allPending.filter(edit => edit.chapterId === preview.current.id).length}
         onCancel={() => setRestorePlan(null)} onConfirm={confirmChapterRestore} />
-        : selectedVersion ? <div className="tw-manuscript-version-layout"><VersionList versions={project.versions} selectedId={selectedVersion.id} onSelect={setVersionId} />
+        // Keep comparison filters, expanded chapters and the original trigger alive while reviewing one chapter.
+        : selectedVersion ? <div className="tw-manuscript-version-layout" style={fragments ? {display: 'none'} : undefined}><VersionList versions={project.versions} selectedId={selectedVersion.id} onSelect={setVersionId} />
         <div className="tw-manuscript-version-preview"><div className="tw-manuscript-version-preview-header"><h3 className="min-w-0 break-words text-headline-medium">{selectedVersion.label}</h3><Button variant="secondary" size="small" aria-pressed={versionCompare} onClick={() => { setVersionId(selectedVersion.id); setVersionCompare(value => !value); }}>{versionCompare ? '查看全文' : '对比版本'}</Button></div><div key={`${selectedVersion.id}:${versionCompare}`} className="tw-manuscript-version-body">
           {dialog === 'versions' && <VersionLabelEditor key={`label:${selectedVersion.id}`} version={selectedVersion} onRename={renameSavedVersion} />}
           {versionDialogOpen && <SavedVersionReports key={`reports:${selectedVersion.id}`} project={project} version={selectedVersion} history={history} hasUnsavedDraft={hasUnsavedDraft}
             reportId={dialog === 'report-version' && reportTarget?.versionId === selectedVersion.id ? reportTarget.reportId : undefined}/>}
           {versionCompare ? <SavedVersionComparison key={`comparison:${selectedVersion.id}`} source={selectedVersion} project={project}
+            onRestoreFragments={dialog === 'versions' && !structureBlocked && restoreFragments ? startFragmentRestore : undefined}
             onRestoreChapter={dialog === 'versions' ? previewChapterRestore : undefined} /> : <SavedManuscriptPreview key={selectedVersion.id} version={selectedVersion} />}</div></div>
       </div> : dialog === 'report-version' ? <p role="status">对应存稿已移除。</p> : <EmptyState icon={<RiHistoryLine className="size-8 text-tw-warm" />} title="这里会留下故事的变化" description="保存一次版本，就可以从这里回到它。"></EmptyState>}
     </DialogShell>

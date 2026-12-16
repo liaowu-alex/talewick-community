@@ -11,6 +11,7 @@ type Props = {
   source: Version;
   project: Project;
   onRestoreChapter?: (chapterId: string) => void;
+  onRestoreFragments?: (chapterId: string, trigger: HTMLElement) => void;
 };
 
 function targets(project: Project, sourceId: string) {
@@ -34,7 +35,7 @@ export function SavedVersionComparison(props: Props) {
   return <SavedComparisonSession key={JSON.stringify([props.project.id, props.source.id])} {...props}/>;
 }
 
-function SavedComparisonSession({source, project, onRestoreChapter}: Props) {
+function SavedComparisonSession({source, project, onRestoreChapter, onRestoreFragments}: Props) {
   const [session, setSession] = useState(() => {
     const targetKey = targets(project, source.id)[0]?.id ?? '';
     return {sourceId: source.id, targetKey, plan: targetKey ? prepareHistoryComparison(project, source.id, targetKey) : null};
@@ -68,6 +69,7 @@ function SavedComparisonSession({source, project, onRestoreChapter}: Props) {
   }
 
   const plan = session.plan;
+  const fromSelectionToCurrent = plan?.targetKey === 'current' && plan.sourceId === source.id;
   return <section aria-label="存稿对比" className="flex min-w-0 flex-col gap-4">
     <div className="flex min-w-0 flex-col gap-2">
       <p className="text-body-2-medium">对比目标</p>
@@ -103,7 +105,11 @@ function SavedComparisonSession({source, project, onRestoreChapter}: Props) {
         <ComparisonReadingPane key={`${generation}:${readingSide}`} version={reading.version}/>
       </section> : <VersionComparison key={generation} previous={plan.source} current={plan.target.chapters}
         currentTitle={plan.target.title} compareTitles beforeLabel={plan.beforeLabel} afterLabel={plan.afterLabel}
-        onRestoreChapter={plan.targetKey === 'current' && plan.sourceId === source.id ? onRestoreChapter : undefined}/>}
+        onRestoreChapter={fromSelectionToCurrent ? onRestoreChapter : undefined}
+        onRestoreFragments={fromSelectionToCurrent && onRestoreFragments ? (id, trigger) => {
+          if (canUseHistoryComparison(project, plan)) onRestoreFragments(id, trigger);
+          else setInvalidated(true);
+        } : undefined}/>}
     </> : <>
       {(plan !== null || attempted || items.length > 0) && <p role="alert" className="text-body-2-regular text-text-error-primary">对比来源已变化、移除或无效，请重新选择目标或重新对比。</p>}
       <Button type="button" variant="secondary" className="self-start" disabled={!selectedTarget}

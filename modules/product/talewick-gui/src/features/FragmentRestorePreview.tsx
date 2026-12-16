@@ -1,4 +1,4 @@
-import {useMemo, useRef, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {Button} from '@/components/base/buttons/button';
 import {Checkbox} from '@/components/base/checkbox/checkbox';
 import {Select, SelectItem} from '@/components/base/select/select';
@@ -10,9 +10,16 @@ type Props = {
   plan: FragmentRestorePlan;
   sourceNumber: number;
   blocked: boolean;
+  onCompare?: () => void;
   onCancel: () => void;
   onConfirm: (indices: readonly number[]) => {ok: boolean; error?: string};
 };
+
+type ChangeType = 'all' | 'replace' | 'insert' | 'delete';
+const PAGE_SIZE = 10;
+function changeType(change: FragmentChange): Exclude<ChangeType, 'all'> {
+  return change.current.length === 0 ? 'insert' : change.saved.length === 0 ? 'delete' : 'replace';
+}
 
 // Both source contexts and preview marks need offsets after earlier edits in the same chapter.
 function sourcePositions(changes: readonly FragmentChange[]) {
@@ -63,16 +70,27 @@ function DifferenceSide({label, text, body, start, end, empty}: {
 
 export function FragmentRestorePreview(props: Props) {
   const {plan} = props;
-  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId,
+  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId, plan.scopeChapterId,
     plan.chapters.map(chapter => [chapter.id, chapter.title, chapter.body]),
     plan.source.id, plan.source.label, plan.source.date, plan.source.title,
     plan.source.chapters.map(chapter => [chapter.id, chapter.title, chapter.body])]);
   return <FragmentSession key={key} {...props}/>;
 }
 
-function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Props) {
+function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
   const [indices, setIndices] = useState<number[]>([]);
   const [chapterId, setChapterId] = useState<string | null>(null);
+  const [type, setType] = useState<ChangeType>('all');
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [page, setPage] = useState(0);
+  const filterPage = useRef(0);
+  const sourceHeading = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    // The dialog body may still be scrolled down to a comparison row.
+    sourceHeading.current?.focus({preventScroll: true});
+    sourceHeading.current?.scrollIntoView({block:'start', behavior:'instant'});
+  }, []);
+  const listRef = useRef<HTMLDivElement>(null);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -88,14 +106,33 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
     try {return previewFragmentRestore(plan, indices);} catch {return null;}
   }, [plan, result, indices, reading, blocked]);
   const marks = useMemo(() => restoredMarks(changes, indices), [changes, indices]);
-  const visible = changes.map((change, index) => ({change, index})).filter(({change}) => chapterId === null || plan.chapters[change.chapterIndex].id === chapterId);
+  const scoped = plan.scopeChapterId !== undefined;
+  const scopeIndex = scoped ? plan.chapters.findIndex(chapter => chapter.id === plan.scopeChapterId) : -1;
+  const scopeLabel = scopeIndex >= 0
+    ? `仅恢复当前第 ${scopeIndex + 1} 章「${plan.chapters[scopeIndex].title.trim() || '未命名章节'}」`
+    : scoped ? '限定章节已不可用，请取消恢复并重新打开。' : null;
+  const filtered = changes.map((change, index) => ({change, index})).filter(({change}) =>
+    (scoped ? plan.chapters[change.chapterIndex].id === plan.scopeChapterId
+      : chapterId === null || plan.chapters[change.chapterIndex].id === chapterId)
+    && (type === 'all' || changeType(change) === type));
+  const visible = selectedOnly ? changes.map((change, index) => ({change, index})).filter(item => indices.includes(item.index)) : filtered;
+  const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pages - 1);
+  const pageItems = visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const disabled = blocked || saved;
-  if (blocked && (reading || indices.length)) {
-    setReading(false); setIndices([]); setError('');
+  if (page !== currentPage) setPage(currentPage);
+  if (blocked && (reading || indices.length || selectedOnly || page)) {
+    setReading(false); setIndices([]); setError(''); setSelectedOnly(false); setPage(0);
   }
-  const shown = new Set(visible.map(item => item.index));
-  const hiddenCount = indices.filter(index => !shown.has(index)).length;
+  useEffect(() => {
+    // Only move this list, never the surrounding dialog or the manuscript pane.
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [currentPage, chapterId, type, selectedOnly, reading]);
+  const shown = new Set(filtered.map(item => item.index));
+  const hiddenCount = selectedOnly ? 0 : indices.filter(index => !shown.has(index)).length;
   const removals = indices.filter(index => changes[index]?.saved === '').length;
+  const selectLabel = type !== 'all' ? '全选筛选结果' : chapterId === null || scoped ? '全选差异' : '全选本章差异';
+  const clearLabel = type !== 'all' ? '清空筛选结果' : chapterId === null || scoped ? '清空选择' : '清空本章选择';
 
   function select(next: number[]) {
     if (disabled || locked.current || cancelled.current) return;
@@ -114,6 +151,7 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
 
   if (reading && !blocked && preview) return <section aria-label="恢复后全文预览" className="tw-archive-inspector tw-replace-preview">
     <div className="flex shrink-0 flex-col gap-2">
+      {scopeLabel && <p className="wrap-anywhere text-body-medium">{scopeLabel}</p>}
       <p className="text-body-2-medium">从存稿 {sourceNumber} 恢复 {indices.length} 处 · 其中仅删除 {removals} 处</p>
       <p className="text-body-2-regular text-text-secondary">{saved ? '恢复结果已保存，原存稿保持不变。' : '高亮为取回文字，竖线为删除位置。用“下一处改动”逐处核对，预览尚未保存。'}</p>
       {error && <p role="alert" className="text-body-2-regular text-text-error-primary">{error}</p>}
@@ -130,12 +168,14 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
   </section>;
 
   return <section aria-label="正文片段恢复选择" className="flex min-w-0 flex-col gap-4">
-    <p className="wrap-anywhere text-body-medium">来源存稿 {sourceNumber}「{plan.source.label}」 · {plan.source.date || '日期未记录'}</p>
+    <p ref={sourceHeading} tabIndex={-1} className="wrap-anywhere text-body-medium outline-none">来源存稿 {sourceNumber}「{plan.source.label}」 · {plan.source.date || '日期未记录'}</p>
     <p className="wrap-anywhere text-body-2-regular text-text-secondary">{plan.source.title === undefined ? '存稿未记录书名' : plan.source.title.trim() ? `存稿书名「${plan.source.title}」` : '存稿书名为空白'}</p>
     <p className="text-body-2-regular text-text-secondary">只比较共有章节的正文，保留当前书名、章名和章序。相邻改动或大段改写可能合为一处，请核对整段，以免误删续写。</p>
-    <Select aria-label="按当前章筛选" selectedKey={chapterId === null ? 'all' : `chapter:${chapterId}`}
-      isDisabled={disabled || !result.ok} popoverIsNonModal={false} className="min-w-0 w-full" onSelectionChange={key => {
-        if (disabled || locked.current || key === null) return;
+    {scopeLabel && <p className="wrap-anywhere text-body-medium">{scopeLabel}</p>}
+    {!scoped && <Select aria-label="按当前章筛选" selectedKey={chapterId === null ? 'all' : `chapter:${chapterId}`}
+      isDisabled={disabled || !result.ok || selectedOnly} popoverIsNonModal={false} className="min-w-0 w-full" onSelectionChange={key => {
+        if (disabled || selectedOnly || locked.current || cancelled.current || key === null) return;
+        setPage(0);
         const value = String(key);
         if (value === 'all') setChapterId(null);
         else {const chapter = plan.chapters.find(item => `chapter:${item.id}` === value); if (chapter) setChapterId(chapter.id);}
@@ -145,25 +185,53 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
         const label = `${index + 1}. ${chapter.title.trim() || '未命名章节'}`;
         return <SelectItem id={`chapter:${chapter.id}`} key={chapter.id} textValue={label}><span className="whitespace-normal wrap-anywhere">{label}</span></SelectItem>;
       })}
+    </Select>}
+    <Select aria-label="差异类型" selectedKey={type} isDisabled={disabled || !result.ok || selectedOnly}
+      popoverIsNonModal={false} className="min-w-0 w-full" onSelectionChange={key => {
+        if (disabled || selectedOnly || locked.current || cancelled.current || key === null) return;
+        const value = String(key);
+        if (value === 'all' || value === 'replace' || value === 'insert' || value === 'delete') {
+          setType(value); setPage(0);
+        }
+      }}>
+      <SelectItem id="all" textValue="全部类型">全部类型</SelectItem>
+      <SelectItem id="replace" textValue="仅替换">仅替换</SelectItem>
+      <SelectItem id="insert" textValue="仅插入">仅插入</SelectItem>
+      <SelectItem id="delete" textValue="仅删除">仅删除</SelectItem>
     </Select>
-    <p className="text-body-2-regular text-text-secondary">筛选会保留其他章节的勾选。预览包含所有已选片段。</p>
+    <p className="text-body-2-regular text-text-secondary">类型按当前稿到恢复后区分：插入取回文字，删除移除当前文字，替换同时移除并取回文字。</p>
+    <p className="text-body-2-regular text-text-secondary">{selectedOnly
+      ? '正在跨全部筛选核对已选片段，可逐处取消勾选；批量操作已禁用。返回筛选会保留原筛选条件。'
+      : '全选和清空作用于当前筛选的全部页，不影响隐藏项。筛选会保留其他勾选，全文预览包含所有已选片段。'}</p>
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="secondary" disabled={disabled || !visible.length}
-        onClick={() => select(changes.flatMap((_, i) => shown.has(i) || indices.includes(i) ? [i] : []))}>
-        {chapterId === null ? '全选差异' : '全选本章差异'}
+      <Button type="button" variant="secondary" disabled={disabled || selectedOnly || !filtered.length}
+        onClick={() => {if (!selectedOnly) select(changes.flatMap((_, i) => shown.has(i) || indices.includes(i) ? [i] : []));}}>
+        {selectLabel}
       </Button>
-      <Button type="button" variant="secondary" disabled={disabled || indices.length === hiddenCount}
-        onClick={() => select(indices.filter(i => !shown.has(i)))}>
-        {chapterId === null ? '清空选择' : '清空本章选择'}
+      <Button type="button" variant="secondary" disabled={disabled || selectedOnly || indices.length === hiddenCount}
+        onClick={() => {if (!selectedOnly) select(indices.filter(i => !shown.has(i)));}}>
+        {clearLabel}
       </Button>
-      {hiddenCount > 0 && <Button type="button" variant="ghost" onClick={() => setChapterId(null)}>查看全部章节</Button>}
+      <Button type="button" variant="secondary" disabled={disabled || (!selectedOnly && !indices.length)}
+        onClick={() => {
+          if (disabled || locked.current || cancelled.current) return;
+          if (!selectedOnly) filterPage.current = currentPage;
+          setSelectedOnly(!selectedOnly);
+          setPage(selectedOnly ? filterPage.current : 0);
+        }}>
+        {selectedOnly ? '返回筛选' : '只看已选'}
+      </Button>
+      {!scoped && !selectedOnly && chapterId !== null && hiddenCount > 0 && <Button type="button" variant="ghost" disabled={disabled}
+        onClick={() => {setChapterId(null); setPage(0);}}>查看全部章节</Button>}
     </div>
     {!blocked && result.ok && <>
-      <p role="status" className="text-body-2-medium">共 {changes.length} 处差异 · 当前显示 {visible.length} 处 · 全部已选 {indices.length} 处{hiddenCount > 0 && `（含其他章节 ${hiddenCount} 处）`}</p>
+      <p role="status" className="text-body-2-medium">共 {changes.length} 处差异 · 当前列表 {visible.length} 处 · 本页 {pageItems.length} 处 · 全部已选 {indices.length} 处
+        {hiddenCount > 0 && `（含${type === 'all' ? '其他章节' : '筛选外'} ${hiddenCount} 处）`}
+        {removals > 0 && ` · 其中仅删除 ${removals} 处`}</p>
       {changes.length === 0 ? <p className="text-body-2-regular">共有章节没有可恢复的正文差异。</p>
-        : visible.length === 0 ? <p className="text-body-2-regular">此章节没有正文差异；其他章节的勾选仍保留。</p>
-        : <div className="flex max-h-96 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
-          {visible.map(({change, index}) => {
+        : visible.length === 0 ? <p className="text-body-2-regular">{selectedOnly ? '尚未选择正文差异，可返回筛选继续选择。' : '当前筛选没有正文差异；其他勾选仍保留。'}</p>
+        : <div ref={listRef} aria-label="正文差异列表" className="flex max-h-96 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
+          {pageItems.map(({change, index}) => {
             const current = plan.chapters[change.chapterIndex], historical = plan.source.chapters[change.sourceIndex];
             return <article key={index} aria-label={`第 ${index + 1} 处正文差异`} className="flex min-w-0 shrink-0 flex-col gap-3 rounded-xl border border-border-button-default p-3">
               <Checkbox isSelected={indices.includes(index)} isDisabled={disabled}
@@ -180,6 +248,22 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
             </article>;
           })}
         </div>}
+      <div className="flex flex-wrap items-center gap-2" aria-label="差异分页">
+        <Button type="button" variant="secondary" disabled={disabled || currentPage === 0}
+          onClick={() => {if (!disabled) setPage(Math.max(0, currentPage - 1));}}>上一页</Button>
+        {pages > 2 ? <Select aria-label="跳转到差异页" selectedKey={String(currentPage)} isDisabled={disabled}
+          popoverIsNonModal={false} className="min-w-0" onSelectionChange={key => {
+            const next = Number(key);
+            if (key !== null && !disabled && Number.isInteger(next) && next >= 0 && next < pages) setPage(next);
+          }}>
+          {Array.from({length: pages}, (_, index) => {
+            const label = `第 ${index + 1} / ${pages} 页`;
+            return <SelectItem key={index} id={String(index)} textValue={label}>{label}</SelectItem>;
+          })}
+        </Select> : <p role="status" className="text-body-2-medium">第 {currentPage + 1} / {pages} 页</p>}
+        <Button type="button" variant="secondary" disabled={disabled || currentPage + 1 >= pages}
+          onClick={() => {if (!disabled) setPage(Math.min(pages - 1, currentPage + 1));}}>下一页</Button>
+      </div>
     </>}
     <p className="text-body-2-regular text-text-secondary">确认保存成功时，会留下恢复前后的两份完整存稿。原历史存稿和报告保持不变，旧报告不代表恢复后的稿件通过评阅。</p>
     {blocked ? <p role="alert" className="text-body-2-regular text-text-error-primary">来源存稿、当前稿件或处理状态已变化，请取消恢复并重新打开。</p>
@@ -187,6 +271,10 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel}: Pro
       : error ? <p role="alert" className="text-body-2-regular text-text-error-primary">{error}</p>
       : reading && indices.length > 0 && !preview && <p role="alert" className="text-body-2-regular text-text-error-primary">未能预览所选片段，请清空选择后重试或重新打开。</p>}
     <div className="flex flex-wrap gap-2">
+      {!result.ok && 'limit' in result && result.limit && !blocked && !scoped && onCompare && <>
+        <p className="text-body-2-regular text-text-secondary">可从对比中选择“恢复本章片段”，按单章计算差异上限。</p>
+        <Button type="button" variant="secondary" onClick={onCompare}>转到版本对比</Button>
+      </>}
       <Button type="button" variant="primary" disabled={disabled || !indices.length} onClick={() => {if (!disabled && indices.length) setReading(true);}}>预览恢复后全文</Button>
       <Button type="button" variant="ghost" onClick={cancel}>取消恢复</Button>
     </div>

@@ -51,6 +51,7 @@ type Props = {
   beforeLabel?: string;
   afterLabel?: string;
   onRestoreChapter?: (chapterId: string) => void;
+  onRestoreFragments?: (chapterId: string, trigger: HTMLElement) => void;
 };
 
 const filterLabels: Record<ChangeFilter, string> = {
@@ -92,7 +93,7 @@ export function VersionComparison(props: Props) {
   return <ComparisonSession key={sourceKey} {...props}/>;
 }
 
-function ComparisonSession({previous, current, currentTitle, compareTitles = currentTitle !== undefined, beforeLabel = '历史版本', afterLabel = '当前稿件', onRestoreChapter}: Props) {
+function ComparisonSession({previous, current, currentTitle, compareTitles = currentTitle !== undefined, beforeLabel = '历史版本', afterLabel = '当前稿件', onRestoreChapter, onRestoreFragments}: Props) {
   const overview = useMemo(() => buildComparisonOverview(
     {title: previous.title, chapters: previous.chapters}, {title: currentTitle, chapters: current},
   ), [previous, current, currentTitle]);
@@ -222,6 +223,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
           {before?.body !== after?.body && <ChapterText before={before} after={after} beforeLabel={beforeLabel} afterLabel={afterLabel}/>}
+          {onRestoreFragments && before && after && before.body !== after.body &&
+            <Button type="button" variant="secondary" size="small" className="self-start"
+              onClick={event => onRestoreFragments(id, event.currentTarget)}>恢复本章片段</Button>}
           {onRestoreChapter && before && after && (before.title !== after.title || before.body !== after.body) &&
             <Button type="button" variant="secondary" size="small" className="self-start" onClick={() => onRestoreChapter(id)}>恢复本章</Button>}
           <Button type="button" variant="ghost" size="small" className="self-start"

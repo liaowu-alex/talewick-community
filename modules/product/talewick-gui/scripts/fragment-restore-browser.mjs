@@ -225,6 +225,117 @@ async function exercise(page) {
   await checkReport();
 }
 
+// Independent synthetic oracle. Difference numbers are globally stable even on filtered pages.
+function seedLongReview(seed, overflow) {
+  const body = character => Array.from({length: 23}, (_, i) => character + String(i + 1) + '。').join('');
+  seed.chapters = [chapter('lead', '主章', body('甲')), chapter('add', '插入章', '首尾'), chapter('cut', '删减章', '首中尾')];
+  const old = [chapter('lead', '旧主章', body('乙')), chapter('add', '插入章', '首中尾'), chapter('cut', '删减章', '首尾')];
+  if (overflow) {
+    for (let i = 0; i < 21; i++) {
+      seed.chapters.push(chapter('extra-' + i, '其他章', body('甲')));
+      old.push(chapter('extra-' + i, '其他章', body('乙')));
+    }
+  }
+  seed.versions = [{...source, chapters: old}];
+  seed.selectedChapter = 0;
+}
+
+async function reviewLongDraft(page, overflow) {
+  await page.getByTestId('manuscript-prose').filter({visible:true}).waitFor();
+  await settle(page);
+  const original = (await state(page)).projects[0];
+  const expected = structuredClone(original.chapters);
+  const dialog = page.getByRole('dialog');
+  const button = name => dialog.getByRole('button', {name, exact:true});
+  const click = name => button(name).click();
+  const boxes = dialog.getByRole('checkbox');
+  const toggle = n => boxes.nth(n).locator('xpath=ancestor::label[1]').click();
+  const filter = async name => {
+    await dialog.getByRole('button', {name:/差异类型$/}).click();
+    const list = page.getByRole('listbox');
+    await list.getByRole('option', {name, exact:true}).click();
+    await list.waitFor({state:'hidden'});
+  };
+  await openHistory(page);
+  await click('恢复正文片段');
+  if (overflow) {
+    await dialog.getByRole('alert').filter({hasText:'500'}).waitFor();
+    assert.equal(await boxes.count(), 0);
+    await click('转到版本对比');
+    const query = dialog.getByRole('textbox', {name:'按章名筛选差异'});
+    await query.fill('主章');
+    const trigger = button('恢复本章片段');
+    await trigger.click();
+    await click('下一页');
+    await toggle(1);
+    await click('取消恢复');
+    assert.equal(await query.inputValue(), '主章');
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === '恢复本章片段');
+    assert.deepEqual((await state(page)).projects[0], original);
+    await trigger.click();
+    assert.ok(await button('预览恢复后全文').isDisabled());
+  }
+  assert.equal(await boxes.count(), 10);
+  assert.ok(await button('上一页').isDisabled());
+  await filter('仅替换');
+  const counts = page.getByRole('status').filter({hasText:'当前列表'});
+  assert.match(await counts.textContent(), /当前列表 23 处 · 本页 10 处/);
+  await click('全选筛选结果');
+  await click('下一页'); await click('下一页');
+  assert.equal(await boxes.count(), 3);
+  assert.match(await counts.textContent(), /当前列表 23 处 · 本页 3 处/);
+  assert.ok(await button('下一页').isDisabled());
+  assert.ok(await boxes.last().isChecked());
+  await click('只看已选');
+  await click('下一页'); await click('下一页');
+  for (const i of [2,1,0]) await toggle(i);
+  assert.equal(await boxes.count(), 10, 'removing the last item on page three returns to a valid page');
+  await click('返回筛选');
+  assert.equal(await boxes.count(), 3, 'the page prior to reviewing selected items is restored');
+  await click('清空筛选结果');
+  assert.ok(await button('预览恢复后全文').isDisabled());
+  // Select one replacement on the last page, and review a deletion before rejecting it.
+  await filter('全部类型'); await filter('仅替换');
+  await dialog.getByRole('button', {name:/跳转到差异页$/}).click();
+  await page.getByRole('option', {name:'第 3 / 3 页', exact:true}).click();
+  await page.getByRole('listbox').waitFor({state:'hidden'});
+  await toggle(1);
+  if (overflow && process.env.TALEWICK_SCREENSHOT) {
+    await page.screenshot({path: process.env.TALEWICK_SCREENSHOT.replace(/\.png$/, '-page.png')});
+  }
+  if (!overflow) {
+    await filter('仅删除');
+    assert.equal(await boxes.count(), 1);
+    await toggle(0);
+    await filter('仅插入');
+    assert.equal(await boxes.count(), 1);
+    await click('全选筛选结果');
+    await click('只看已选');
+    assert.equal(await boxes.count(), 3);
+    await toggle(2);
+    assert.equal(await boxes.count(), 2);
+    await click('返回筛选');
+    assert.equal(await boxes.count(), 1);
+    assert.ok(await boxes.first().isChecked());
+    expected[1].body = '首中尾';
+  }
+  expected[0].body = expected[0].body.replace('甲22。', '乙22。');
+  await click('预览恢复后全文');
+  const reading = dialog.getByRole('region', {name:'恢复后全文预览'});
+  assert.deepEqual(await reading.locator('p.font-story').allTextContents(), expected.map(ch => ch.body));
+  assert.deepEqual(await reading.locator('[data-change-index]').allTextContents(), overflow ? ['乙'] : ['乙', '中']);
+  assert.deepEqual((await state(page)).projects[0], original);
+  await click('确认恢复并保存');
+  await dialog.waitFor({state:'hidden'});
+  await page.reload(); await page.getByTestId('manuscript-prose').filter({visible:true}).waitFor();
+  const saved = (await state(page)).projects[0];
+  assert.deepEqual(saved.chapters, expected);
+  assert.equal(saved.versions.length, 3);
+  assert.deepEqual(saved.versions[0], original.versions[0]);
+  assert.deepEqual(saved.versions[1].chapters, original.chapters);
+  assert.deepEqual(saved.versions[2].chapters, expected);
+}
+
 const width = Number(process.env.TALEWICK_VIEWPORT_WIDTH || 1512);
 assert.ok(Number.isInteger(width) && width >= 320, 'TALEWICK_VIEWPORT_WIDTH must be an integer >= 320');
 const height = Number(process.env.TALEWICK_VIEWPORT_HEIGHT || 982);
@@ -243,9 +354,11 @@ try {
     ? await import(pathToFileURL(path.resolve(process.env.TALEWICK_PLAYWRIGHT_MODULE))) : await import('playwright');
   ownedBrowser = await playwright.chromium.launchServer({headless: true, executablePath: process.env.TALEWICK_BROWSER_EXECUTABLE || undefined});
   browser = await playwright.chromium.connect(ownedBrowser.wsEndpoint());
-  for (const scenario of ['main', 'pending', 'running', 'turn']) {
+  for (const scenario of ['main', 'pending', 'running', 'turn', 'pages', 'overflow']) {
   const seed = structuredClone(local);
   if (scenario !== 'main') seed.messages = [];
+  const longReview = scenario === 'pages' || scenario === 'overflow';
+  if (longReview) seedLongReview(seed, scenario === 'overflow');
   if (scenario === 'turn') seed.messages = [{role: 'assistant', text: '合成运行中的会话', turnStatus: 'running'}];
   if (scenario === 'pending') seed.pendingEdits[0].status = 'pending';
   if (scenario === 'running') {
@@ -274,12 +387,15 @@ try {
   await page.goto(origin);
   try {
     if (scenario === 'main') await exercise(page);
+    else if (longReview) await reviewLongDraft(page, scenario === 'overflow');
     else {
       await page.getByTestId('manuscript-prose').filter({visible: true}).waitFor();
       await settle(page);
       await openHistory(page);
       assert.equal(await page.getByRole('dialog').getByRole('button', {name: '恢复正文片段', exact: true}).isDisabled(), true, `${scenario} blocks the real entry`);
       assert.equal(await page.getByRole('dialog', {name: '恢复正文片段', exact: true}).count(), 0);
+      await page.getByRole('dialog').getByRole('button', {name:'对比版本', exact:true}).click();
+      assert.equal(await page.getByRole('button', {name:'恢复本章片段', exact:true}).count(), 0);
       const guarded = (await state(page)).projects[0];
       assert.deepEqual(guarded.chapters, chapters);
       assert.deepEqual(guarded.versions, local.versions);

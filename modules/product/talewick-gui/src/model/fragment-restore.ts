@@ -4,7 +4,9 @@ import {canExportVersion, prepareVersionExport} from './version-export.ts';
 import {diffVersionText} from './version-text-diff.ts';
 import type {Chapter, Project, Version} from './types.ts';
 
-export type FragmentRestorePlan = ChapterRecoveryPlan;
+export type FragmentRestorePlan = ChapterRecoveryPlan & {
+  readonly scopeChapterId?: string;
+};
 export type FragmentChange = {
   chapterIndex: number;
   sourceIndex: number;
@@ -29,10 +31,31 @@ export function prepareFragmentRestore(project: Project, versionId: string): Fra
   return source && source.chapters.length <= maxChapters ? {...current, source} : null;
 }
 
+/** Only a shared chapter with a changed body can be opened from comparison. */
+function validScope(plan: FragmentRestorePlan): boolean {
+  if (!('scopeChapterId' in plan)) return true;
+  const id = plan.scopeChapterId;
+  if (!validId(id)) return false;
+  const current = plan.chapters.find(chapter => chapter.id === id);
+  const saved = plan.source.chapters.find(chapter => chapter.id === id);
+  return Boolean(current && saved && current.body !== saved.body);
+}
+
+export function prepareChapterFragmentRestore(
+  project: Project, versionId: string, chapterId: string,
+): FragmentRestorePlan | null {
+  if (!validId(chapterId)) return null;
+  const plan = prepareFragmentRestore(project, versionId);
+  if (!plan) return null;
+  // Keep the full snapshots and lock the selected ID for the lifetime of this plan.
+  const scoped = Object.freeze({...plan, scopeChapterId: chapterId});
+  return validScope(scoped) ? scoped : null;
+}
+
 export function canApplyFragmentRestore(project: Project, plan: FragmentRestorePlan): boolean {
   return Boolean(plan && canApplyChapterOrganization(project, plan) &&
     canExportVersion(project, {projectId: plan.projectId, version: plan.source}) &&
-    plan.source.chapters.length <= maxChapters);
+    plan.source.chapters.length <= maxChapters && validScope(plan));
 }
 
 function validChapters(chapters: Chapter[]): boolean {
@@ -48,7 +71,7 @@ function validChapters(chapters: Chapter[]): boolean {
 
 /** Diff only shared, changed bodies. Indices refer to the two original arrays, even after reordering. */
 export function listFragmentChanges(plan: FragmentRestorePlan):
-  {ok: true; changes: FragmentChange[]} | {ok: false; error: string} {
+  {ok: true; changes: FragmentChange[]} | {ok: false; error: string; limit?: boolean} {
   if (!plan || !validId(plan.projectId) || typeof plan.title !== 'string' ||
       !validId(plan.beforeVersionId) || !validId(plan.afterVersionId) || plan.beforeVersionId === plan.afterVersionId ||
       !plan.source || !validId(plan.source.id) || plan.source.id === plan.beforeVersionId || plan.source.id === plan.afterVersionId ||
@@ -57,16 +80,20 @@ export function listFragmentChanges(plan: FragmentRestorePlan):
       !validChapters(plan.chapters) || !validChapters(plan.source.chapters)) {
     return {ok: false, error: '稿件或存稿信息无效，请重新选择存稿。'};
   }
+  if (!validScope(plan)) return {ok: false, error: '所选章节无效或正文没有差异，请重新选择章节。'};
+  const scope = plan.scopeChapterId;
   const sourceIndices = new Map(plan.source.chapters.map((chapter, index) => [chapter.id, index]));
   const pairs: {chapterIndex: number; sourceIndex: number}[] = [];
   let units = 0;
   for (const [chapterIndex, chapter] of plan.chapters.entries()) {
+    // Exclude other chapters before counting either limit or computing any diff.
+    if (scope !== undefined && chapter.id !== scope) continue;
     const sourceIndex = sourceIndices.get(chapter.id);
     if (sourceIndex === undefined) continue;
     const saved = plan.source.chapters[sourceIndex].body;
     if (chapter.body === saved) continue;
     units += chapter.body.length + saved.length;
-    if (units > maxUnits) return {ok: false, error: '有差异的共有章节两侧正文合计超过 500000 个 UTF-16 单位，无法恢复片段。'};
+    if (units > maxUnits) return {ok: false, limit: true, error: '有差异的共有章节两侧正文合计超过 500000 个 UTF-16 单位，无法恢复片段。'};
     pairs.push({chapterIndex, sourceIndex});
   }
 
@@ -83,7 +110,7 @@ export function listFragmentChanges(plan: FragmentRestorePlan):
         continue;
       }
       if (!group) {
-        if (changes.length >= maxChanges) return {ok: false, error: '正文差异超过 500 处，请选择差异较少的存稿。'};
+        if (changes.length >= maxChanges) return {ok: false, limit: true, error: '正文差异超过 500 处，请选择差异较少的存稿。'};
         group = {chapterIndex, sourceIndex, start: offset, end: offset, current: '', saved: ''};
         changes.push(group);
       }
