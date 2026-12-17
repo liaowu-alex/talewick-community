@@ -139,7 +139,8 @@ async function exercise(page) {
   // Empty saved side restores a deletion; do not commit removal of the continuation.
   await select(1); await preview([{...chapters[0], body: '共同B首\n乙\n共同B尾\n'}, ...chapters.slice(1)]);
   await locateChange(0, '');
-  await action('返回选择').click(); await checkSelection([1]);
+  await action('回到这处差异').click(); await checkSelection([1]);
+  assert.ok(await boxes.nth(1).evaluate(el => document.activeElement === el), 'empty removal mark returns to the original checkbox');
   await action('清空选择').click(); await selectPartial(); await cancel();
   for (const close of [() => page.keyboard.press('Escape'), () => action('关闭窗口').click()]) {
     await entry.click(); await checkSelection([]); await select(0); await close();
@@ -277,9 +278,28 @@ async function reviewLongDraft(page, overflow) {
   }
   assert.equal(await boxes.count(), 10);
   assert.ok(await button('上一页').isDisabled());
+  const find = dialog.getByRole('textbox', {name:'查找差异文字', exact:true});
+  await find.fill('甲22。');
+  assert.equal(await boxes.count(), 1);
+  assert.deepEqual(await dialog.locator('mark[data-fragment-hit]').allTextContents(), ['甲22。']);
+  await click('全选筛选结果');
+  await find.evaluate(input => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '甲2。\n甲3。');
+    const accepted = input.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}));
+    if (accepted) throw new Error('multiline paste must be cancelled');
+  });
+  assert.equal(await find.inputValue(), '甲22。');
+  await dialog.getByRole('alert').filter({hasText:'此次粘贴'}).waitFor();
+  await find.fill('甲'.repeat(201));
+  await dialog.getByRole('alert').filter({hasText:'200'}).waitFor();
+  assert.equal(await boxes.count(), 0);
+  for (const label of ['全选筛选结果', '清空筛选结果', '预览恢复后全文']) assert.ok(await button(label).isDisabled());
+  await find.fill('甲');
   await filter('仅替换');
   const counts = page.getByRole('status').filter({hasText:'当前列表'});
   assert.match(await counts.textContent(), /当前列表 23 处 · 本页 10 处/);
+  assert.match(await counts.textContent(), /全部已选 1 处/);
   await click('全选筛选结果');
   await click('下一页'); await click('下一页');
   assert.equal(await boxes.count(), 3);
@@ -294,6 +314,7 @@ async function reviewLongDraft(page, overflow) {
   assert.equal(await boxes.count(), 3, 'the page prior to reviewing selected items is restored');
   await click('清空筛选结果');
   assert.ok(await button('预览恢复后全文').isDisabled());
+  await click('清空查找');
   // Select one replacement on the last page, and review a deletion before rejecting it.
   await filter('全部类型'); await filter('仅替换');
   await dialog.getByRole('button', {name:/跳转到差异页$/}).click();
@@ -319,11 +340,31 @@ async function reviewLongDraft(page, overflow) {
     assert.ok(await boxes.first().isChecked());
     expected[1].body = '首中尾';
   }
+  if (overflow) {
+    // Enter the preview from page one. The single selected change is still on page three.
+    await click('上一页'); await click('上一页');
+  }
   expected[0].body = expected[0].body.replace('甲22。', '乙22。');
   await click('预览恢复后全文');
   const reading = dialog.getByRole('region', {name:'恢复后全文预览'});
   assert.deepEqual(await reading.locator('p.font-story').allTextContents(), expected.map(ch => ch.body));
   assert.deepEqual(await reading.locator('[data-change-index]').allTextContents(), overflow ? ['乙'] : ['乙', '中']);
+  assert.equal(await button('回到这处差异').count(), 0);
+  await click('下一处改动');
+  if (!overflow) {
+    await click('下一处改动');
+    await click('上一处改动');
+  }
+  await click('回到这处差异');
+  const target = dialog.getByRole('article', {name:'第 22 处正文差异', exact:true}).getByRole('checkbox');
+  assert.ok(await target.isChecked());
+  assert.ok(await target.evaluate(input => {
+    const label = input.closest('label'), r = label.getBoundingClientRect();
+    return document.activeElement === input && label.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }), 'return to the original card with unobscured keyboard focus');
+  if (!overflow) await click('返回筛选');
+  await click('预览恢复后全文');
+  assert.deepEqual(await reading.locator('p.font-story').allTextContents(), expected.map(ch => ch.body));
   assert.deepEqual((await state(page)).projects[0], original);
   await click('确认恢复并保存');
   await dialog.waitFor({state:'hidden'});

@@ -2,6 +2,8 @@ import {useEffect, useMemo, useRef, useState} from 'react';
 import {Button} from '@/components/base/buttons/button';
 import {Checkbox} from '@/components/base/checkbox/checkbox';
 import {Select, SelectItem} from '@/components/base/select/select';
+import {FragmentFind, FragmentHitExcerpt, fragmentContext} from '@/features/FragmentFind';
+import {findFragmentHits, sourcePositions, type FragmentQuery} from '@/model/fragment-find';
 import {SavedManuscriptPreview} from '@/features/SavedManuscriptPreview';
 import {listFragmentChanges, previewFragmentRestore, type FragmentRestorePlan, type FragmentChange} from '@/model/fragment-restore';
 import type {ManuscriptMatch} from '@/model/manuscript-find';
@@ -17,19 +19,11 @@ type Props = {
 
 type ChangeType = 'all' | 'replace' | 'insert' | 'delete';
 const PAGE_SIZE = 10;
+const EMPTY_QUERY: FragmentQuery = {text:'', side:'both'};
 function changeType(change: FragmentChange): Exclude<ChangeType, 'all'> {
   return change.current.length === 0 ? 'insert' : change.saved.length === 0 ? 'delete' : 'replace';
 }
 
-// Both source contexts and preview marks need offsets after earlier edits in the same chapter.
-function sourcePositions(changes: readonly FragmentChange[]) {
-  const shifts = new Map<number, number>();
-  return changes.map(change => {
-    const shift = shifts.get(change.chapterIndex) ?? 0;
-    shifts.set(change.chapterIndex, shift + change.saved.length - change.current.length);
-    return change.start + shift;
-  });
-}
 function restoredMarks(changes: readonly FragmentChange[], indices: readonly number[]): ManuscriptMatch[] {
   const selected = new Set(indices), shifts = new Map<number, number>();
   return changes.flatMap((change, index) => {
@@ -40,18 +34,10 @@ function restoredMarks(changes: readonly FragmentChange[], indices: readonly num
     return [{chapterIndex: change.chapterIndex, field: 'body' as const, start, end: start + change.saved.length}];
   });
 }
-function context(text: string, start: number, end: number) {
-  let left = Math.max(0, start - 64), right = Math.min(text.length, end + 64);
-  if (left > 0 && /[\uDC00-\uDFFF]/.test(text[left])) left--;
-  if (right < text.length && /[\uD800-\uDBFF]/.test(text[right - 1])) right++;
-  const before = Array.from(text.slice(left, start)).slice(-32).join('');
-  const after = Array.from(text.slice(end, right)).slice(0, 32).join('');
-  return {before, after, leading: start > before.length, trailing: end + after.length < text.length};
-}
 function DifferenceSide({label, text, body, start, end, empty}: {
   label: string; text: string; body: string; start: number; end: number; empty: string;
 }) {
-  const surrounding = context(body, start, end);
+  const surrounding = fragmentContext(body, start, end);
   return <section aria-label={label} className="flex min-w-0 flex-col gap-2 rounded-xl border border-border-button-default p-3">
     <h5 className="text-body-2-medium">{label}</h5>
     <p className="whitespace-pre-wrap wrap-anywhere text-caption-1-regular text-text-secondary">前文：{surrounding.leading && '…'}{surrounding.before || '（章首）'}</p>
@@ -83,6 +69,8 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
   const [type, setType] = useState<ChangeType>('all');
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [page, setPage] = useState(0);
+  const [query, setQuery] = useState<FragmentQuery>(EMPTY_QUERY);
+  const returnIndex = useRef<number | null>(null);
   const filterPage = useRef(0);
   const sourceHeading = useRef<HTMLParagraphElement>(null);
   useEffect(() => {
@@ -100,6 +88,7 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
     catch {return {ok:false as const,error:'未能读取正文差异，请取消恢复后重新打开。'};}
   }, [plan]);
   const changes = result.ok ? result.changes : [];
+  const search = useMemo(() => findFragmentHits(plan, changes, query), [plan, changes, query]);
   const positions = useMemo(() => sourcePositions(changes), [changes]);
   const preview = useMemo(() => {
     if (!reading || !result.ok || !indices.length || blocked) return null;
@@ -111,7 +100,8 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
   const scopeLabel = scopeIndex >= 0
     ? `仅恢复当前第 ${scopeIndex + 1} 章「${plan.chapters[scopeIndex].title.trim() || '未命名章节'}」`
     : scoped ? '限定章节已不可用，请取消恢复并重新打开。' : null;
-  const filtered = changes.map((change, index) => ({change, index})).filter(({change}) =>
+  const filtered = changes.map((change, index) => ({change, index})).filter(({change, index}) =>
+    search.ok && search.hits.has(index) &&
     (scoped ? plan.chapters[change.chapterIndex].id === plan.scopeChapterId
       : chapterId === null || plan.chapters[change.chapterIndex].id === chapterId)
     && (type === 'all' || changeType(change) === type));
@@ -119,21 +109,46 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
   const pages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pages - 1);
   const pageItems = visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
-  const disabled = blocked || saved;
+  const disabled = blocked || saved || !search.ok;
   if (page !== currentPage) setPage(currentPage);
-  if (blocked && (reading || indices.length || selectedOnly || page)) {
+  if (blocked && (reading || indices.length || selectedOnly || page || query !== EMPTY_QUERY)) {
+    setQuery(EMPTY_QUERY);
     setReading(false); setIndices([]); setError(''); setSelectedOnly(false); setPage(0);
   }
   useEffect(() => {
-    // Only move this list, never the surrounding dialog or the manuscript pane.
-    if (listRef.current) listRef.current.scrollTop = 0;
-  }, [currentPage, chapterId, type, selectedOnly, reading]);
+    const list = listRef.current;
+    const target = returnIndex.current;
+    returnIndex.current = null;
+    if (!list) return;
+    list.scrollTop = 0;
+    if (target === null) return;
+    const box = list.querySelector<HTMLInputElement>(`[data-fragment-index="${target}"] input[type="checkbox"]`);
+    if (box) {
+      box.focus({preventScroll:true});
+      box.closest('label')?.scrollIntoView({block:'center', behavior:'instant'});
+    }
+  }, [currentPage, chapterId, type, selectedOnly, reading, query]);
   const shown = new Set(filtered.map(item => item.index));
   const hiddenCount = selectedOnly ? 0 : indices.filter(index => !shown.has(index)).length;
   const removals = indices.filter(index => changes[index]?.saved === '').length;
-  const selectLabel = type !== 'all' ? '全选筛选结果' : chapterId === null || scoped ? '全选差异' : '全选本章差异';
-  const clearLabel = type !== 'all' ? '清空筛选结果' : chapterId === null || scoped ? '清空选择' : '清空本章选择';
+  const narrowed = type !== 'all' || query.text.length > 0;
+  const selectLabel = narrowed ? '全选筛选结果' : chapterId === null || scoped ? '全选差异' : '全选本章差异';
+  const clearLabel = narrowed ? '清空筛选结果' : chapterId === null || scoped ? '清空选择' : '清空本章选择';
 
+  function returnToChange(markIndex: number) {
+    // Every selection is kept in manuscript order, exactly like the preview marks.
+    const target = indices[markIndex];
+    if (target === undefined || disabled || locked.current || cancelled.current) return;
+    const position = visible.findIndex(item => item.index === target);
+    if (position < 0) {
+      filterPage.current = currentPage;
+      setSelectedOnly(true);
+    }
+    returnIndex.current = target;
+    setPage(Math.floor((position < 0 ? markIndex : position) / PAGE_SIZE));
+    setError('');
+    setReading(false);
+  }
   function select(next: number[]) {
     if (disabled || locked.current || cancelled.current) return;
     setReading(false); setIndices(next); setError('');
@@ -163,7 +178,7 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
       </div>
     </div>
     <div className="tw-manuscript-version-body tw-archive-inspector-body">
-      <SavedManuscriptPreview changes={marks} version={{id:'fragment-restore-preview',title:plan.title,label:'恢复后预览',date:'',chapters:preview}}/>
+      <SavedManuscriptPreview changes={marks} onReturnToChange={saved ? undefined : returnToChange} version={{id:'fragment-restore-preview',title:plan.title,label:'恢复后预览',date:'',chapters:preview}}/>
     </div>
   </section>;
 
@@ -200,6 +215,11 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
       <SelectItem id="delete" textValue="仅删除">仅删除</SelectItem>
     </Select>
     <p className="text-body-2-regular text-text-secondary">类型按当前稿到恢复后区分：插入取回文字，删除移除当前文字，替换同时移除并取回文字。</p>
+    {!blocked && result.ok && <FragmentFind query={query} error={search.ok ? '' : search.error}
+      disabled={saved || selectedOnly} onChange={next => {
+        if (saved || selectedOnly || locked.current || cancelled.current) return;
+        setQuery(next); setPage(0); setError('');
+      }}/>}
     <p className="text-body-2-regular text-text-secondary">{selectedOnly
       ? '正在跨全部筛选核对已选片段，可逐处取消勾选；批量操作已禁用。返回筛选会保留原筛选条件。'
       : '全选和清空作用于当前筛选的全部页，不影响隐藏项。筛选会保留其他勾选，全文预览包含所有已选片段。'}</p>
@@ -226,14 +246,15 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
     </div>
     {!blocked && result.ok && <>
       <p role="status" className="text-body-2-medium">共 {changes.length} 处差异 · 当前列表 {visible.length} 处 · 本页 {pageItems.length} 处 · 全部已选 {indices.length} 处
-        {hiddenCount > 0 && `（含${type === 'all' ? '其他章节' : '筛选外'} ${hiddenCount} 处）`}
+        {hiddenCount > 0 && `（含${narrowed ? '筛选外' : '其他章节'} ${hiddenCount} 处）`}
         {removals > 0 && ` · 其中仅删除 ${removals} 处`}</p>
-      {changes.length === 0 ? <p className="text-body-2-regular">共有章节没有可恢复的正文差异。</p>
+      {!search.ok ? null : changes.length === 0 ? <p className="text-body-2-regular">共有章节没有可恢复的正文差异。</p>
         : visible.length === 0 ? <p className="text-body-2-regular">{selectedOnly ? '尚未选择正文差异，可返回筛选继续选择。' : '当前筛选没有正文差异；其他勾选仍保留。'}</p>
         : <div ref={listRef} aria-label="正文差异列表" className="flex max-h-96 min-w-0 flex-col gap-4 overflow-y-auto overscroll-contain">
           {pageItems.map(({change, index}) => {
             const current = plan.chapters[change.chapterIndex], historical = plan.source.chapters[change.sourceIndex];
-            return <article key={index} aria-label={`第 ${index + 1} 处正文差异`} className="flex min-w-0 shrink-0 flex-col gap-3 rounded-xl border border-border-button-default p-3">
+            const hit = !selectedOnly && search.ok ? search.hits.get(index) : undefined;
+            return <article key={index} data-fragment-index={index} aria-label={`第 ${index + 1} 处正文差异`} className="flex min-w-0 shrink-0 flex-col gap-3 rounded-xl border border-border-button-default p-3">
               <Checkbox isSelected={indices.includes(index)} isDisabled={disabled}
                 className="w-full min-w-0 shrink-0 items-start [&>span:last-child]:min-w-0 [&>span:last-child]:flex-1"
                 onChange={checked => select(changes.flatMap((_, item) => (item === index ? checked : indices.includes(item)) ? [item] : []))}>
@@ -241,6 +262,8 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
               </Checkbox>
               <p className="wrap-anywhere text-caption-1-regular text-text-secondary">对应存稿第 {change.sourceIndex + 1} 章「{historical.title.trim() || '未命名章节'}」</p>
               <p className="text-body-2-medium">{change.current.length === 0 ? '将在此位置插入存稿文字。' : change.saved.length === 0 ? '存稿此处没有文字，选中将移除下面的当前文字。' : '选中将把下面的当前文字替换为存稿文字。'}</p>
+              {hit?.current !== undefined && <FragmentHitExcerpt body={current.body} start={hit.current} query={query.text} side="current"/>}
+              {hit?.saved !== undefined && <FragmentHitExcerpt body={historical.body} start={hit.saved} query={query.text} side="saved"/>}
               <div className="grid min-w-0 gap-3 md:grid-cols-2">
                 <DifferenceSide label="当前将移除的文字" text={change.current} body={current.body} start={change.start} end={change.end} empty="当前此处无文字（仅插入，不移除文字）。"/>
                 <DifferenceSide label="存稿将取回的文字" text={change.saved} body={historical.body} start={positions[index]} end={positions[index] + change.saved.length} empty="存稿此处无文字（仅移除，不插入文字）。"/>

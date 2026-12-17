@@ -40,11 +40,15 @@ test('whole result gate runs without an old reviewPolicyVersion and refuses miss
 
 test('TaskService saves a whole candidate only after the whole result assertion', async t => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'talewick-whole-product-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  let service;
+  t.after(async () => {
+    // A completed in-memory result can still have a pending task.json write.
+    try { await service?.close(); }
+    finally { await rm(root, { recursive: true, force: true }); }
+  });
   let asserted = 0;
-  const service = await new TaskService({ runsDir: root, model: {}, wholeRevisionAssert: (value, spec) => { asserted++; assert.equal(value.wholeRevision.status, 'no_change'); assert.equal(spec.revisionMode, WHOLE_MANUSCRIPT_REVISION_MODE); },
+  service = await new TaskService({ runsDir: root, model: {}, wholeRevisionAssert: (value, spec) => { asserted++; assert.equal(value.wholeRevision.status, 'no_change'); assert.equal(spec.revisionMode, WHOLE_MANUSCRIPT_REVISION_MODE); },
     workflow: async ({ checkpoint }) => { await checkpoint('requestSpec', requestSpec); return structuredClone(result); } }).init();
-  t.after(() => service.close());
   const created = await service.create(request());
   let task = created;
   for (let i = 0; i < 100 && task.status !== 'completed' && task.status !== 'failed'; i++) { await new Promise(resolve => setTimeout(resolve, 10)); task = service.get(created.id); }

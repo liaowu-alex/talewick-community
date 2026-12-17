@@ -6,14 +6,14 @@ import {findManuscriptMatches, type ManuscriptMatch} from '@/model/manuscript-fi
 import type {Version} from '@/model/types';
 import {cx} from '@/utils/cx';
 
-type PreviewProps = {version: Version; changes?: readonly ManuscriptMatch[]};
+type PreviewProps = {version: Version; changes?: readonly ManuscriptMatch[]; onReturnToChange?: (index: number) => void};
 
-export function SavedManuscriptPreview({version, changes}: PreviewProps) {
+export function SavedManuscriptPreview(props: PreviewProps) {
   // Include content so even an in-place update cannot reuse old match offsets.
-  return <SavedManuscriptSession key={JSON.stringify([version, changes])} version={version} changes={changes}/>;
+  return <SavedManuscriptSession key={JSON.stringify([props.version, props.changes])} {...props}/>;
 }
 
-function SavedManuscriptSession({version, changes}: PreviewProps) {
+function SavedManuscriptSession({version, changes, onReturnToChange}: PreviewProps) {
   const [index, setIndex] = useState(0);
   const [located, setLocated] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -63,6 +63,7 @@ function SavedManuscriptSession({version, changes}: PreviewProps) {
 
   function locate(nextIndex: number) {
     if (!Number.isInteger(nextIndex) || nextIndex < 0 || nextIndex >= count) return;
+    if (onReturnToChange && !searchOpen) setSelectedMatch(-1);
     setIndex(nextIndex);
     setLocated(true);
     focusInPane(() => headings.current[nextIndex]);
@@ -154,6 +155,8 @@ function SavedManuscriptSession({version, changes}: PreviewProps) {
           onClick={() => locateMatch(selectedMatch - 1)}>上一处改动</Button>
         <Button type="button" size="small" variant="secondary" disabled={selectedMatch >= changes.length - 1}
           onClick={() => locateMatch(selectedMatch + 1)}>下一处改动</Button>
+        {onReturnToChange && selectedMatch >= 0 && <Button type="button" size="small" variant="secondary"
+          onClick={() => onReturnToChange(selectedMatch)}>回到这处差异</Button>}
         <span role="status" className="text-body-2-regular text-text-secondary">
           {selectedMatch < 0 ? `共 ${changes.length} 处改动` : `第 ${selectedMatch + 1} / ${changes.length} 处改动`}
         </span>
