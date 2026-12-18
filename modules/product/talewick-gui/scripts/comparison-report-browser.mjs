@@ -173,6 +173,20 @@ async function exercise(page, browser, runsDir, width) {
   assert.equal(await entries.count(), 1);
   assert.equal(await entries.locator('details').evaluate(element => element.open), false, 'long body stays folded before export');
   assert.equal(await entries.locator('p.font-story').count(), 0);
+  const bodyInput = diff.getByRole('textbox', {name:'按正文筛选差异', exact:true});
+  await bodyInput.fill('旧稿灯影');
+  const hit = entries.locator('mark[data-comparison-hit="before"]');
+  assert.deepEqual(await hit.allTextContents(), ['旧稿灯影']);
+  assert.equal(await entries.locator('[data-comparison-hit="after"]').count(), 0);
+  await entries.getByRole('button', {name:'下一处命中', exact:true}).click();
+  assert.match(await entries.textContent(), /第 2 \/ 180 处命中/);
+  assert.equal(await entries.locator('details').evaluate(el => el.open), false);
+  assert.ok(await hit.evaluate(el => {
+    const rect = el.getClientRects()[0];
+    return document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2) === el;
+  }), 'stepping through a folded chapter exposes the active phrase');
+  await bodyInput.fill('从未出现过的筛选词');
+  assert.equal(await entries.count(), 0, 'even a zero-match view exports the complete comparison');
   assert.equal(await diff.getByRole('button', {name: /恢复|采纳/}).count(), 0);
   const prepare = diff.getByRole('button', {name: '导出对比报告', exact: true});
   await visibleControl(prepare);
@@ -206,7 +220,7 @@ async function exercise(page, browser, runsDir, width) {
   assert.doesNotMatch(html, /<script\b/i);
   assert.ok(html.includes('&lt;script&gt;'), 'hostile text is escaped in actual download bytes');
   assert.ok(!html.includes('PRIVATE_MESSAGE_SENTINEL') && !html.includes('PRIVATE_PENDING_SENTINEL'));
-  assert.doesNotMatch(html, /pendingEdits|turnStatus|synthetic-missing-turn/);
+  assert.doesNotMatch(html, /pendingEdits|turnStatus|synthetic-missing-turn|从未出现过的筛选词/);
   assert.equal(downloads.length, 1);
   await unchanged();
   await readOffline(browser, savedFile, width);
@@ -223,6 +237,7 @@ async function exercise(page, browser, runsDir, width) {
   assert.equal(await diff.getByRole('button', {name: '下载 HTML报告', exact: true}).count(), 0);
   assert.equal(await diff.getByRole('textbox', {name: '按章名筛选差异', exact: true}).count(), 0,
     'identical chapter sources show the no-changes view');
+  assert.equal(await bodyInput.count(), 0);
   await unchanged();
   await comparison.getByRole('button', {name: '返回导入预览', exact: true}).click();
   await importer.waitFor();

@@ -5,6 +5,9 @@ import {Select, SelectItem} from '@/components/base/select/select';
 import {buildComparisonOverview, filterComparisonEntries, type ChangeFilter, type ComparisonEntry} from '@/model/comparison-overview';
 import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
+import {ComparisonFind, ComparisonExcerpt} from '@/features/ComparisonFind';
+import {findComparisonHits, toFragmentQuery, type ComparisonQuery} from '@/model/comparison-find';
+import type {FragmentQuery} from '@/model/fragment-find';
 import {ComparisonReportExport} from './ComparisonReportExport';
 
 type Labels = {beforeLabel: string; afterLabel: string};
@@ -51,9 +54,10 @@ type Props = {
   beforeLabel?: string;
   afterLabel?: string;
   onRestoreChapter?: (chapterId: string) => void;
-  onRestoreFragments?: (chapterId: string, trigger: HTMLElement) => void;
+  onRestoreFragments?: (chapterId: string, trigger: HTMLElement, query?: FragmentQuery) => void;
 };
 
+const emptyBodyQuery: ComparisonQuery = {text:'', side:'both'};
 const filterLabels: Record<ChangeFilter, string> = {
   all: '全部变化',
   added: '新增章节',
@@ -100,9 +104,13 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const {titleStatus, orderChanged, entries, counts} = overview;
   const [filter, setFilter] = useState<ChangeFilter>('all');
   const [query, setQuery] = useState('');
+  const [bodyQuery, setBodyQuery] = useState<ComparisonQuery>(emptyBodyQuery);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [contentRevision, setContentRevision] = useState(0);
-  const visibleEntries = useMemo(() => filterComparisonEntries(entries, filter, query), [entries, filter, query]);
+  const candidates = useMemo(() => filterComparisonEntries(entries, filter, query), [entries, filter, query]);
+  const search = useMemo(() => findComparisonHits(candidates, bodyQuery), [candidates, bodyQuery]);
+  const visibleEntries = useMemo(() => search.ok
+    ? candidates.filter(entry => search.hits.has(entry.id)) : [], [candidates, search]);
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const toolbar = useRef<HTMLDivElement | null>(null);
   const filterInput = useRef<HTMLInputElement | null>(null);
@@ -142,6 +150,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   function clearFilters() {
     setFilter('all');
     setQuery('');
+    setBodyQuery({...emptyBodyQuery});
     resetNavigation();
   }
 
@@ -178,9 +187,15 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             {filterLabels[kind]}（{counts[kind]}）
           </SelectItem>)}
         </Select>
-        <p className="text-caption-1-regular text-text-secondary">仅匹配两侧章名，区分大小写，忽略查询首尾空白；不查正文。</p>
+        <p className="text-caption-1-regular text-text-secondary">章名条件匹配前后章名，区分大小写，忽略首尾空白。</p>
         <Input ref={filterInput} aria-label="按章名筛选差异" placeholder="匹配前后章名，区分大小写" value={query}
           onChange={value => { setQuery(value); resetNavigation(); }}/>
+        <ComparisonFind query={bodyQuery} error={search.ok ? '' : search.error}
+          onChange={value => {setBodyQuery(value); resetNavigation();}}/>
+        {bodyQuery.text && search.ok && <p className="text-caption-1-regular text-text-secondary">
+          {visibleEntries.length} 章命中。报告仍导出完整对比。
+          {onRestoreFragments && '恢复本章片段会沿用查找文字和范围，只列与改动相交的差异。'}
+        </p>}
         <Select aria-label="选择差异章节" selectedKey={visibleEntries.length ? String(selectedIndex) : null}
           isDisabled={visibleEntries.length === 0} placeholder="暂无匹配差异" popoverIsNonModal={false} triggerClassName="w-full"
           onSelectionChange={key => {
@@ -196,9 +211,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           })}
         </Select>
         <Button type="button" variant="ghost" size="small" className="self-start" onClick={clearFilters}>清除差异筛选</Button>
-        <p role="status" className="text-body-2-regular text-text-secondary">{visibleEntries.length
+        {search.ok && <p role="status" className="text-body-2-regular text-text-secondary">{visibleEntries.length
           ? `已选第 ${selectedIndex + 1} / ${visibleEntries.length} 项差异`
-          : '没有符合筛选条件的差异章节，请调整或清除筛选。'}</p>
+          : '没有符合筛选条件的差异章节，请调整或清除筛选。'}</p>}
       </section>
       <div ref={toolbar} className="sticky top-0 z-10 flex flex-wrap gap-2 bg-background-primary-default py-2">
         <Button type="button" variant="secondary" size="small" disabled={!visibleEntries.length} onClick={() => locate(selectedIndex)}>定位此项</Button>
@@ -209,6 +224,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     <div key={contentRevision} className="flex min-w-0 flex-col gap-4">
       {visibleEntries.map((entry, index) => {
         const {id, before, after, beforeIndex, afterIndex, moved} = entry;
+        const hits = search.ok ? search.hits.get(id) : undefined;
         const title = (after ?? before)?.title || '未命名章节';
         return <section key={id} className="tw-manuscript-history-change flex min-w-0 flex-col gap-3">
           <h4 ref={element => { headings.current[index] = element; }} tabIndex={-1}
@@ -222,10 +238,14 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           {before && after && moved && <p className="text-body-2-medium">{beforeIndex === afterIndex
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
+          {before && hits?.before && <ComparisonExcerpt body={before.body} query={bodyQuery.text}
+            side="before" label={beforeLabel} matches={hits.before}/>}
+          {after && hits?.after && <ComparisonExcerpt body={after.body} query={bodyQuery.text}
+            side="after" label={afterLabel} matches={hits.after}/>}
           {before?.body !== after?.body && <ChapterText before={before} after={after} beforeLabel={beforeLabel} afterLabel={afterLabel}/>}
           {onRestoreFragments && before && after && before.body !== after.body &&
-            <Button type="button" variant="secondary" size="small" className="self-start"
-              onClick={event => onRestoreFragments(id, event.currentTarget)}>恢复本章片段</Button>}
+            <Button type="button" variant="secondary" size="small" className="self-start scroll-mb-4"
+              onClick={event => onRestoreFragments(id, event.currentTarget, toFragmentQuery(bodyQuery))}>恢复本章片段</Button>}
           {onRestoreChapter && before && after && (before.title !== after.title || before.body !== after.body) &&
             <Button type="button" variant="secondary" size="small" className="self-start" onClick={() => onRestoreChapter(id)}>恢复本章</Button>}
           <Button type="button" variant="ghost" size="small" className="self-start"

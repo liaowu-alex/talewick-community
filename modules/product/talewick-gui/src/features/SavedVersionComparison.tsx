@@ -3,6 +3,7 @@ import {Button} from '@/components/base/buttons/button';
 import {Select, SelectItem} from '@/components/base/select/select';
 import {prepareHistoryComparison, canUseHistoryComparison, readHistoryComparisonSide, type HistoryComparisonPlan} from '@/model/history-comparison';
 import type {Project, Version} from '@/model/types';
+import type {FragmentQuery} from '@/model/fragment-find';
 import {VersionComparison} from '@/features/VersionComparison';
 import {SavedManuscriptPreview} from '@/features/SavedManuscriptPreview';
 import {cx} from '@/utils/cx';
@@ -11,7 +12,7 @@ type Props = {
   source: Version;
   project: Project;
   onRestoreChapter?: (chapterId: string) => void;
-  onRestoreFragments?: (chapterId: string, trigger: HTMLElement) => void;
+  onRestoreFragments?: (chapterId: string, trigger: HTMLElement, query?: FragmentQuery) => void;
 };
 
 function targets(project: Project, sourceId: string) {
@@ -106,8 +107,8 @@ function SavedComparisonSession({source, project, onRestoreChapter, onRestoreFra
       </section> : <VersionComparison key={generation} previous={plan.source} current={plan.target.chapters}
         currentTitle={plan.target.title} compareTitles beforeLabel={plan.beforeLabel} afterLabel={plan.afterLabel}
         onRestoreChapter={fromSelectionToCurrent ? onRestoreChapter : undefined}
-        onRestoreFragments={fromSelectionToCurrent && onRestoreFragments ? (id, trigger) => {
-          if (canUseHistoryComparison(project, plan)) onRestoreFragments(id, trigger);
+        onRestoreFragments={fromSelectionToCurrent && onRestoreFragments ? (id, trigger, query) => {
+          if (canUseHistoryComparison(project, plan)) onRestoreFragments(id, trigger, query);
           else setInvalidated(true);
         } : undefined}/>}
     </> : <>

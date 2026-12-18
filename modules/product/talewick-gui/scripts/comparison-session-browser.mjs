@@ -10,7 +10,7 @@ const bundled = await build({
     import {useState} from 'react';
     import {createRoot} from 'react-dom/client';
     import {VersionComparison} from './src/features/VersionComparison.tsx';
-    const longText = '合成原文内容。'.repeat(220);
+    const longText = '甲甲甲甲' + '合成原文内容。'.repeat(220);
     const initial = [
       {id:'a',title:'同名章',body:'旧开头' + longText},
       {id:'b',title:'同名章',body:'旧短句'},
@@ -62,21 +62,66 @@ try {
   const query = page.getByRole('textbox', {name:'按章名筛选差异', exact:true});
   const changes = page.locator('.tw-manuscript-history-change');
   const calls = page.getByLabel('合成恢复调用', {exact:true});
+  const body = page.getByRole('textbox', {name:'按正文筛选差异', exact:true});
   await query.waitFor();
   assert.equal(await changes.count(), 3);
+  await body.fill('甲甲');
+  assert.equal(await changes.count(), 1);
+  const before = changes.getByRole('region', {name:'合成来源正文命中', exact:true});
+  const after = changes.getByRole('region', {name:'合成目标正文命中', exact:true});
+  const next = before.getByRole('button', {name:'下一处命中'});
+  const back = before.getByRole('button', {name:'上一处命中'});
+  const prefix = side => side.locator('mark').evaluate(el => el.previousSibling.textContent);
+  assert.ok(await back.isDisabled());
+  assert.equal(await prefix(before), '旧开头');
+  await next.click(); await next.click();
+  assert.ok(await next.isDisabled());
+  assert.equal(await prefix(before), '旧开头甲甲');
+  assert.equal(await prefix(after), '新开头', 'opposite side has its own cursor');
+  await back.click();
+  assert.equal(await prefix(before), '旧开头甲');
+  assert.equal(await page.locator('details[open]').count(), 0);
+  const pasteMultiline = () => body.evaluate(input => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '首\n尾');
+    if (input.dispatchEvent(new ClipboardEvent('paste', {clipboardData, bubbles:true, cancelable:true}))) {
+      throw new Error('multiline paste must be rejected');
+    }
+  });
+  await pasteMultiline();
+  await page.getByRole('alert').filter({hasText:'此次粘贴'}).waitFor();
+  assert.equal(await body.inputValue(), '甲甲');
+  assert.equal(await prefix(before), '旧开头甲');
+  await body.fill('甲'.repeat(201));
+  await page.getByRole('alert').filter({hasText:'200'}).waitFor();
+  assert.equal(await changes.count(), 0);
+  assert.ok(await page.getByRole('button', {name:'定位此项'}).isDisabled());
+  await page.getByRole('button', {name:'清除差异筛选'}).click();
+  assert.equal(await body.inputValue(), '');
+  assert.equal(await changes.count(), 3);
+  await pasteMultiline();
+  await page.getByRole('alert').filter({hasText:'此次粘贴'}).waitFor();
+  await page.getByRole('button', {name:'清除差异筛选'}).click();
+  assert.equal(await page.getByRole('alert').count(), 0, 'reset also clears a paste error on an already empty query');
   const disclosure = page.getByText('查看整章正文差异', {exact:true});
   await disclosure.click();
   await changes.first().getByRole('region', {name:'合成来源正文',exact:true}).waitFor();
   await query.fill('同名章');
   await page.waitForFunction(() => document.querySelectorAll('.tw-manuscript-history-change').length === 2);
+  await body.fill('合成原文');
+  await next.click();
+  assert.match(await before.textContent(), /第 2 \/ 220 处命中/);
   await disclosure.click();
   await changes.first().getByRole('region', {name:'合成来源正文',exact:true}).waitFor();
   await page.getByRole('button', {name:'无内容变化重渲染',exact:true}).click();
   assert.equal(await query.inputValue(), '同名章', 'equivalent source content must preserve a reading session');
   assert.equal(await page.locator('details[open]').count(), 1);
+  assert.match(await before.textContent(), /第 2 \/ 220 处命中/, 'same content keeps the excerpt cursor');
   await page.getByRole('button', {name:'同身份替换正文',exact:true}).click();
   await page.waitForFunction(() => document.querySelectorAll('.tw-manuscript-history-change').length === 3);
   assert.equal(await query.inputValue(), '', 'same IDs with changed source content must reset filters');
+  assert.equal(await body.inputValue(), '');
+  assert.equal(await page.locator('[data-comparison-hit]').count(), 0);
   assert.equal(await page.locator('details[open]').count(), 0, 'same-ID change cannot retain old expanded text');
   await page.getByText('查看整章正文差异', {exact:true}).click();
   const target = changes.first().getByRole('region', {name:'合成目标正文',exact:true});

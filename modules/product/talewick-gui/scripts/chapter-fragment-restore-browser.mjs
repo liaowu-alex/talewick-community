@@ -106,6 +106,22 @@ async function exercise(page) {
   await selectTarget('当前稿件'); assert.equal(await buttons.count(), 0, 'swapped source differs from outer selected source');
   await host.getByRole('button', {name: '关闭窗口', exact: true}).click(); await unchanged();
   await openComparison(); await assertEntries();
+  // A chapter can be found by unchanged context, while restoration only accepts intersecting edits.
+  const bodyFind = comparison.getByRole('textbox', {name:'按正文筛选差异', exact:true});
+  await bodyFind.fill('共同A尾');
+  assert.equal(await rows.count(), 1);
+  assert.deepEqual(await rows.locator('mark[data-comparison-hit]').allTextContents(), ['共同A尾', '共同A尾']);
+  await buttons.click();
+  await restore.getByRole('status').filter({hasText:'未改动的上下文'}).waitFor();
+  assert.equal(await restore.getByRole('checkbox').count(), 0);
+  assert.ok(await action('预览恢复后全文').isDisabled());
+  await action('清空查找').click();
+  await checkScope(2, ['甲', '丁', 'A续写保留  e\u0301 🌙']);
+  await action('取消恢复').click();
+  assert.equal(await bodyFind.inputValue(), '共同A尾', 'editing the restore query cannot mutate the comparison');
+  await page.waitForFunction(() => document.activeElement?.textContent.trim() === '恢复本章片段');
+  await comparison.getByRole('button', {name:'清除差异筛选'}).click();
+  await assertEntries(); await unchanged();
   // Same names, different positions: opening B must not accidentally scope A.
   await chapterRow(1).getByRole('button', {name: '恢复本章片段', exact: true}).click();
   await checkScope(1, ['乙', '己', 'B续写保留\n']); await cancel();

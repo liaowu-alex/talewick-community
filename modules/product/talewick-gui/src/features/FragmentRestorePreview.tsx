@@ -10,6 +10,7 @@ import type {ManuscriptMatch} from '@/model/manuscript-find';
 
 type Props = {
   plan: FragmentRestorePlan;
+  initialQuery?: FragmentQuery;
   sourceNumber: number;
   blocked: boolean;
   onCompare?: () => void;
@@ -56,20 +57,20 @@ function DifferenceSide({label, text, body, start, end, empty}: {
 
 export function FragmentRestorePreview(props: Props) {
   const {plan} = props;
-  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId, plan.scopeChapterId,
+  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId, plan.scopeChapterId, props.initialQuery,
     plan.chapters.map(chapter => [chapter.id, chapter.title, chapter.body]),
     plan.source.id, plan.source.label, plan.source.date, plan.source.title,
     plan.source.chapters.map(chapter => [chapter.id, chapter.title, chapter.body])]);
   return <FragmentSession key={key} {...props}/>;
 }
 
-function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
+function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
   const [indices, setIndices] = useState<number[]>([]);
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [type, setType] = useState<ChangeType>('all');
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [page, setPage] = useState(0);
-  const [query, setQuery] = useState<FragmentQuery>(EMPTY_QUERY);
+  const [query, setQuery] = useState<FragmentQuery>(initialQuery ?? EMPTY_QUERY);
   const returnIndex = useRef<number | null>(null);
   const filterPage = useRef(0);
   const sourceHeading = useRef<HTMLParagraphElement>(null);
@@ -215,6 +216,13 @@ function FragmentSession({plan, sourceNumber, blocked, onConfirm, onCancel, onCo
       <SelectItem id="delete" textValue="仅删除">仅删除</SelectItem>
     </Select>
     <p className="text-body-2-regular text-text-secondary">类型按当前稿到恢复后区分：插入取回文字，删除移除当前文字，替换同时移除并取回文字。</p>
+    {!blocked && result.ok && initialQuery?.text && !selectedOnly && search.ok &&
+      initialQuery.text === query.text && initialQuery.side === query.side &&
+      <p role="status" className="wrap-anywhere text-body-2-medium">
+        {search.hits.size === 0
+          ? '对比中命中的文字只在未改动的上下文中。清空查找可查看本章其他差异。'
+          : '已沿用版本对比的正文查找。请逐处核对并勾选需要恢复的差异。'}
+      </p>}
     {!blocked && result.ok && <FragmentFind query={query} error={search.ok ? '' : search.error}
       disabled={saved || selectedOnly} onChange={next => {
         if (saved || selectedOnly || locked.current || cancelled.current) return;

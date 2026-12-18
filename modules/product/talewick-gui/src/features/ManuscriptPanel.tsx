@@ -1,5 +1,6 @@
 import {ManuscriptReplaceDialog} from './ManuscriptReplaceDialog';
 import {canApplyReplace, prepareReplace, type ReplacePlan, type ReplaceQuery} from '@/model/manuscript-replace';
+import type {FragmentQuery} from '@/model/fragment-find';
 import {FragmentRestorePreview} from './FragmentRestorePreview';
 import {prepareChapterFragmentRestore, prepareFragmentRestore, canApplyFragmentRestore, type FragmentRestorePlan} from '@/model/fragment-restore';
 import {ChapterRecoveryPreview} from './ChapterRecoveryPreview';
@@ -128,7 +129,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   const [checkpointPlan, setCheckpointPlan] = useState<CheckpointPlan | null>(null);
   const [versionExportPlan, setVersionExportPlan] = useState<VersionExportPlan | null>(null);
   const fragmentTrigger = useRef<HTMLElement | null>(null);
-  const [fragmentPlan, setFragmentPlan] = useState<FragmentRestorePlan | null>(null);
+  const [fragmentSession, setFragmentSession] = useState<{plan: FragmentRestorePlan; query?: FragmentQuery} | null>(null);
   const [recoveryPlan, setRecoveryPlan] = useState<ChapterRecoveryPlan | null>(null);
   const [restorePlan, setRestorePlan] = useState<ChapterRestorePlan | null>(null);
   const [versionCompare, setVersionCompare] = useState(false);
@@ -166,7 +167,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   const forkPreview = dialog === 'versions' ? forkPlan : null;
   const checkpointPreview = dialog === 'versions' ? checkpointPlan : null;
   const recovery = dialog === 'versions' ? recoveryPlan : null;
-  const fragments = dialog === 'versions' ? fragmentPlan : null;
+  const fragments = dialog === 'versions' ? fragmentSession?.plan : null;
   const fragmentBlocked = !restoreFragments || structureBlocked || !fragments ||
     fragments.source.id !== selectedVersion?.id || !canApplyFragmentRestore(project, fragments);
   const inVersionAction = Boolean(restoredFragments || fragments || preview || wholePreview || forkPreview || checkpointPreview || versionExportPreview || recovery);
@@ -375,7 +376,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     return renamed;
   }
 
-  function startFragmentRestore(chapterId?: string, trigger?: HTMLElement) {
+  function startFragmentRestore(chapterId?: string, trigger?: HTMLElement, query?: FragmentQuery) {
     if (!selectedVersion || dialog !== 'versions' || structureBlocked || !restoreFragments || inVersionAction) return;
     const plan = chapterId === undefined
       ? prepareFragmentRestore(project, selectedVersion.id)
@@ -383,17 +384,18 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     if (!plan) { notify('无法恢复片段，请检查所选存稿与当前稿的章节信息，每份最多支持 300 章。'); return; }
     setVersionId(selectedVersion.id);
     fragmentTrigger.current = trigger ?? null;
-    setFragmentPlan(plan);
+    setFragmentSession({plan, query});
   }
 
   function cancelFragmentRestore() {
     const trigger = fragmentTrigger.current;
     fragmentTrigger.current = null;
-    setFragmentPlan(null);
+    setFragmentSession(null);
     if (trigger) requestAnimationFrame(() => {
       if (!trigger.isConnected) return;
       trigger.focus({preventScroll: true});
-      trigger.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      // A wrapped sticky toolbar can cover the middle of a short comparison pane.
+      trigger.scrollIntoView({block: 'end', inline: 'nearest', behavior: 'instant'});
     });
   }
 
@@ -405,7 +407,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     const result = restoreFragments(fragments, indices);
     if (!result.ok) return result;
     fragmentTrigger.current = null;
-    setFragmentPlan(null);
+    setFragmentSession(null);
     setVersionId(null);
     setVersionCompare(false);
     setDialog('fragments-saved');
@@ -617,7 +619,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   }
 
   function openVersions() {
-    const action = { run: () => { setFragmentPlan(null); setRecoveryPlan(null); setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setVersionId(null); setVersionCompare(false); setDialog('versions'); } };
+    const action = { run: () => { setFragmentSession(null); setRecoveryPlan(null); setRestorePlan(null); setWholeRestorePlan(null); setForkPlan(null); setCheckpointPlan(null); setVersionExportPlan(null); setVersionId(null); setVersionCompare(false); setDialog('versions'); } };
     // Browsing saved text is read-only. Unsaved local drafts still require an explicit choice.
     if (hasUnsavedDraft) guard(action);
     else action.run();
@@ -837,11 +839,11 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
             </p>
           </>}
         </div>}
-      {fragments && <FragmentRestorePreview plan={fragments} blocked={fragmentBlocked}
+      {fragments && <FragmentRestorePreview plan={fragments} blocked={fragmentBlocked} initialQuery={fragmentSession?.query}
         sourceNumber={project.versions.findIndex(item => item.id === fragments.source.id) + 1}
         onCompare={() => {
           if (fragmentBlocked || fragments.scopeChapterId) return;
-          setFragmentPlan(null);
+          setFragmentSession(null);
           setVersionCompare(true);
         }}
         onConfirm={confirmFragmentRestore} onCancel={cancelFragmentRestore} />}
