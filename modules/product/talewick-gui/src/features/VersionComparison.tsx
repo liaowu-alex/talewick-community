@@ -7,6 +7,7 @@ import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
 import {ComparisonFind, ComparisonExcerpt} from '@/features/ComparisonFind';
 import {findComparisonHits, toFragmentQuery, type ComparisonQuery} from '@/model/comparison-find';
+import type {FragmentOccurrence} from '@/model/fragment-occurrence';
 import type {FragmentQuery} from '@/model/fragment-find';
 import {ComparisonReportExport} from './ComparisonReportExport';
 
@@ -54,7 +55,7 @@ type Props = {
   beforeLabel?: string;
   afterLabel?: string;
   onRestoreChapter?: (chapterId: string) => void;
-  onRestoreFragments?: (chapterId: string, trigger: HTMLElement, query?: FragmentQuery) => void;
+  onRestoreFragments?: (chapterId: string, trigger: HTMLElement, query?: FragmentQuery, occurrence?: FragmentOccurrence) => void;
 };
 
 const emptyBodyQuery: ComparisonQuery = {text:'', side:'both'};
@@ -224,6 +225,12 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     <div key={contentRevision} className="flex min-w-0 flex-col gap-4">
       {visibleEntries.map((entry, index) => {
         const {id, before, after, beforeIndex, afterIndex, moved} = entry;
+        const locateOccurrence = (side: FragmentOccurrence['side']) =>
+          onRestoreFragments && before && after && before.body !== after.body
+            ? (cursor: {start: number; number: number}, trigger: HTMLElement) => {
+              const query = {text:bodyQuery.text, side};
+              onRestoreFragments(id, trigger, query, {...query, chapterId:id, ...cursor});
+            } : undefined;
         const hits = search.ok ? search.hits.get(id) : undefined;
         const title = (after ?? before)?.title || '未命名章节';
         return <section key={id} className="tw-manuscript-history-change flex min-w-0 flex-col gap-3">
@@ -239,9 +246,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
           {before && hits?.before && <ComparisonExcerpt body={before.body} query={bodyQuery.text}
-            side="before" label={beforeLabel} matches={hits.before}/>}
+            side="before" label={beforeLabel} matches={hits.before} onLocate={locateOccurrence('saved')}/>}
           {after && hits?.after && <ComparisonExcerpt body={after.body} query={bodyQuery.text}
-            side="after" label={afterLabel} matches={hits.after}/>}
+            side="after" label={afterLabel} matches={hits.after} onLocate={locateOccurrence('current')}/>}
           {before?.body !== after?.body && <ChapterText before={before} after={after} beforeLabel={beforeLabel} afterLabel={afterLabel}/>}
           {onRestoreFragments && before && after && before.body !== after.body &&
             <Button type="button" variant="secondary" size="small" className="self-start scroll-mb-4"

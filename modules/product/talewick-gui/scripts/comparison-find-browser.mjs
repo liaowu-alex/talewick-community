@@ -11,14 +11,14 @@ import {createRuntime} from '../server/index.mjs';
 const storageKey = 'talewick.boardui.gui.v1', date = '2026-12-18T01:02:03.456Z';
 const chapter = (id, title, body) => ({id, title, body});
 const chapters = [
-  chapter('b', '同名章', '起乙末\nB续写保留\n'),
+  chapter('b', '同名章', '起乙末\n次甲末\nB续写保留\n'),
   chapter('a', '同名章', '首甲尾\r\nA续写保留  e\u0301 🌙'),
   chapter('c', '仅改名当前', 'ONLY_RENAMED_UNCHANGED_BODY'),
   chapter('new', '当前新增章', 'CURRENT_ONLY_MUST_SURVIVE'),
 ];
 const source = {id: 'source', label: '恢复片段合成来源', title: '历史书名不覆盖', date, chapters: [
   chapter('a', '历史A章名', '首丁尾\r\n'),
-  chapter('b', '历史B章名', '起己末\n'),
+  chapter('b', '历史B章名', '起己末\n次己末\n'),
   chapter('c', '仅改名历史', 'ONLY_RENAMED_UNCHANGED_BODY'),
   chapter('missing', '已移出当前的章', 'HISTORICAL_MISSING_MUST_NOT_RETURN'),
 ]};
@@ -73,6 +73,38 @@ async function exercise(page) {
     assert.ok((await comparison.getByRole('button',{name:/查找正文范围$/}).textContent()).includes('两侧正文'));
     assert.ok((await comparison.getByRole('button',{name:/变化类型$/}).textContent()).includes('全部变化'));
   };
+  // Reordered chapters with the same title. Pick the second saved occurrence and
+  // exercise widening, hidden selections and return without changing any manuscript.
+  await bodyInput.fill('己');
+  const savedHits = rows.locator('section').filter({has: page.locator('mark[data-comparison-hit="before"]')});
+  const locate = savedHits.getByRole('button', {name:'定位这次命中', exact:true});
+  await savedHits.getByRole('button',{name:'下一处命中', exact:true}).click();
+  await locate.click();
+  await settings.waitFor();
+  const cards = settings.getByRole('article');
+  const indices = () => cards.evaluateAll(items => items.map(el => el.dataset.fragmentIndex));
+  const action = name => restore.getByRole('button', {name, exact:true}).click();
+  assert.deepEqual(await indices(), ['1']);
+  assert.deepEqual(await cards.locator('[data-fragment-text]').allTextContents(), ['甲','己']);
+  assert.deepEqual(await cards.locator('mark[data-fragment-hit="saved"]').allTextContents(), ['己']);
+  await action('查看本章同词差异');
+  assert.deepEqual(await indices(), ['0','1']);
+  await action('全选筛选结果');
+  await action('只看这次命中');
+  await action('清空筛选结果');
+  assert.deepEqual(await indices(), ['1']);
+  assert.equal(await cards.getByRole('checkbox').isChecked(), false);
+  await action('只看已选');
+  assert.deepEqual(await indices(), ['0']);
+  await action('返回筛选');
+  await action('预览恢复后全文');
+  assert.equal(await reading.locator('p.font-story').first().textContent(), '起己末\n次甲末\nB续写保留\n');
+  await action('返回选择');
+  await action('清空查找');
+  assert.equal(await settings.getByRole('region',{name:'命中定位'}).count(), 0);
+  await action('取消恢复');
+  await savedHits.getByText('第 2 / 2 处命中').waitFor();
+  await unchanged();
   await bodyInput.fill('首甲');await assertA();await mark('after','首甲');
   if (process.env.TALEWICK_SCREENSHOT) {
     await comparison.locator('mark[data-comparison-hit]').evaluate(el => el.scrollIntoView({block:'end'}));
@@ -98,6 +130,7 @@ async function exercise(page) {
   await bodyInput.fill('首甲');await titleInput.fill('同名章');
   await choose(comparison,'对比目标',otherHistory.label);await assertDefaults();
   await bodyInput.fill('另一历史A');await choose(comparison,'查找正文范围','目标正文');
+  assert.equal(await comparison.getByRole('button',{name:'定位这次命中'}).count(), 0);
   await comparison.getByRole('button',{name:'交换对比方向',exact:true}).click();await assertDefaults();
   await host.getByRole('button',{name:'关闭窗口',exact:true}).click();await unchanged();
   await openHistory(page);await host.getByRole('button',{name:'对比版本',exact:true}).click();

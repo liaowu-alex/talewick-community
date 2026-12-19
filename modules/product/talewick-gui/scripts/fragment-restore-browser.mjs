@@ -265,6 +265,31 @@ async function reviewLongDraft(page, overflow) {
     await click('转到版本对比');
     const query = dialog.getByRole('textbox', {name:'按章名筛选差异'});
     await query.fill('主章');
+    // The twelfth match is on page two of the phrase filter. Numbering must
+    // survive a round trip through the one-item scope and the full preview.
+    const originalText = dialog.getByRole('textbox', {name:'按正文筛选差异', exact:true});
+    await originalText.fill('甲');
+    for (let i = 1; i < 12; i++) await click('下一处命中');
+    await click('定位这次命中');
+    const twelfth = dialog.getByRole('article', {name:'第 12 处正文差异', exact:true});
+    assert.equal(await boxes.count(), 1);
+    assert.equal(await twelfth.getByRole('checkbox').isChecked(), false);
+    await toggle(0);
+    await click('查看本章同词差异');
+    assert.equal(await boxes.count(), 10);
+    await click('下一页');
+    assert.ok(await twelfth.getByRole('checkbox').isChecked());
+    await click('只看这次命中');
+    await click('预览恢复后全文');
+    assert.equal(await dialog.locator('p.font-story').first().textContent(),
+      original.chapters[0].body.replace('甲12。', '乙12。'));
+    await click('下一处改动');
+    await click('回到这处差异');
+    assert.ok(await twelfth.getByRole('checkbox').evaluate(el => el === document.activeElement));
+    await click('取消恢复');
+    await page.waitForFunction(() => document.activeElement?.textContent.trim() === '定位这次命中');
+    await dialog.getByText('第 12 / 23 处命中', {exact:true}).waitFor();
+    await click('清空正文查找');
     const trigger = button('恢复本章片段');
     await trigger.click();
     await click('下一页');

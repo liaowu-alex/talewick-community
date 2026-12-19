@@ -1,5 +1,6 @@
 import {ManuscriptReplaceDialog} from './ManuscriptReplaceDialog';
 import {canApplyReplace, prepareReplace, type ReplacePlan, type ReplaceQuery} from '@/model/manuscript-replace';
+import type {FragmentOccurrence} from '@/model/fragment-occurrence';
 import type {FragmentQuery} from '@/model/fragment-find';
 import {FragmentRestorePreview} from './FragmentRestorePreview';
 import {prepareChapterFragmentRestore, prepareFragmentRestore, canApplyFragmentRestore, type FragmentRestorePlan} from '@/model/fragment-restore';
@@ -129,7 +130,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
   const [checkpointPlan, setCheckpointPlan] = useState<CheckpointPlan | null>(null);
   const [versionExportPlan, setVersionExportPlan] = useState<VersionExportPlan | null>(null);
   const fragmentTrigger = useRef<HTMLElement | null>(null);
-  const [fragmentSession, setFragmentSession] = useState<{plan: FragmentRestorePlan; query?: FragmentQuery} | null>(null);
+  const [fragmentSession, setFragmentSession] = useState<{plan: FragmentRestorePlan; query?: FragmentQuery; occurrence?: FragmentOccurrence} | null>(null);
   const [recoveryPlan, setRecoveryPlan] = useState<ChapterRecoveryPlan | null>(null);
   const [restorePlan, setRestorePlan] = useState<ChapterRestorePlan | null>(null);
   const [versionCompare, setVersionCompare] = useState(false);
@@ -376,7 +377,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     return renamed;
   }
 
-  function startFragmentRestore(chapterId?: string, trigger?: HTMLElement, query?: FragmentQuery) {
+  function startFragmentRestore(chapterId?: string, trigger?: HTMLElement, query?: FragmentQuery, occurrence?: FragmentOccurrence) {
     if (!selectedVersion || dialog !== 'versions' || structureBlocked || !restoreFragments || inVersionAction) return;
     const plan = chapterId === undefined
       ? prepareFragmentRestore(project, selectedVersion.id)
@@ -384,7 +385,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
     if (!plan) { notify('无法恢复片段，请检查所选存稿与当前稿的章节信息，每份最多支持 300 章。'); return; }
     setVersionId(selectedVersion.id);
     fragmentTrigger.current = trigger ?? null;
-    setFragmentSession({plan, query});
+    setFragmentSession({plan, query, occurrence});
   }
 
   function cancelFragmentRestore() {
@@ -840,6 +841,7 @@ function ManuscriptContent({ project, onQuote, onWholeRevision, savedLabel, prog
           </>}
         </div>}
       {fragments && <FragmentRestorePreview plan={fragments} blocked={fragmentBlocked} initialQuery={fragmentSession?.query}
+        occurrence={fragmentSession?.occurrence}
         sourceNumber={project.versions.findIndex(item => item.id === fragments.source.id) + 1}
         onCompare={() => {
           if (fragmentBlocked || fragments.scopeChapterId) return;

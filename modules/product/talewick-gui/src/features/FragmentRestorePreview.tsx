@@ -3,6 +3,7 @@ import {Button} from '@/components/base/buttons/button';
 import {Checkbox} from '@/components/base/checkbox/checkbox';
 import {Select, SelectItem} from '@/components/base/select/select';
 import {FragmentFind, FragmentHitExcerpt, fragmentContext} from '@/features/FragmentFind';
+import {findOccurrenceHits, type FragmentOccurrence} from '@/model/fragment-occurrence';
 import {findFragmentHits, sourcePositions, type FragmentQuery} from '@/model/fragment-find';
 import {SavedManuscriptPreview} from '@/features/SavedManuscriptPreview';
 import {listFragmentChanges, previewFragmentRestore, type FragmentRestorePlan, type FragmentChange} from '@/model/fragment-restore';
@@ -11,6 +12,7 @@ import type {ManuscriptMatch} from '@/model/manuscript-find';
 type Props = {
   plan: FragmentRestorePlan;
   initialQuery?: FragmentQuery;
+  occurrence?: FragmentOccurrence;
   sourceNumber: number;
   blocked: boolean;
   onCompare?: () => void;
@@ -57,20 +59,22 @@ function DifferenceSide({label, text, body, start, end, empty}: {
 
 export function FragmentRestorePreview(props: Props) {
   const {plan} = props;
-  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId, plan.scopeChapterId, props.initialQuery,
+  const key = JSON.stringify([plan.projectId, plan.title, plan.beforeVersionId, plan.afterVersionId, plan.scopeChapterId, props.initialQuery, props.occurrence,
     plan.chapters.map(chapter => [chapter.id, chapter.title, chapter.body]),
     plan.source.id, plan.source.label, plan.source.date, plan.source.title,
     plan.source.chapters.map(chapter => [chapter.id, chapter.title, chapter.body])]);
   return <FragmentSession key={key} {...props}/>;
 }
 
-function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
+function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
   const [indices, setIndices] = useState<number[]>([]);
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [type, setType] = useState<ChangeType>('all');
   const [selectedOnly, setSelectedOnly] = useState(false);
   const [page, setPage] = useState(0);
-  const [query, setQuery] = useState<FragmentQuery>(initialQuery ?? EMPTY_QUERY);
+  const [query, setQuery] = useState<FragmentQuery>(() => occurrence
+    ? {text:occurrence.text, side:occurrence.side} : initialQuery ?? EMPTY_QUERY);
+  const [scope, setScope] = useState<'exact' | 'phrase' | 'free'>(occurrence ? 'exact' : 'free');
   const returnIndex = useRef<number | null>(null);
   const filterPage = useRef(0);
   const sourceHeading = useRef<HTMLParagraphElement>(null);
@@ -89,7 +93,12 @@ function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, 
     catch {return {ok:false as const,error:'未能读取正文差异，请取消恢复后重新打开。'};}
   }, [plan]);
   const changes = result.ok ? result.changes : [];
-  const search = useMemo(() => findFragmentHits(plan, changes, query), [plan, changes, query]);
+  const search = useMemo(() => {
+    if (scope === 'exact' && occurrence && result.ok && !blocked) {
+      return findOccurrenceHits(plan, changes, occurrence);
+    }
+    return findFragmentHits(plan, changes, query);
+  }, [plan, changes, query, scope, occurrence, result.ok, blocked]);
   const positions = useMemo(() => sourcePositions(changes), [changes]);
   const preview = useMemo(() => {
     if (!reading || !result.ok || !indices.length || blocked) return null;
@@ -112,8 +121,8 @@ function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, 
   const pageItems = visible.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
   const disabled = blocked || saved || !search.ok;
   if (page !== currentPage) setPage(currentPage);
-  if (blocked && (reading || indices.length || selectedOnly || page || query !== EMPTY_QUERY)) {
-    setQuery(EMPTY_QUERY);
+  if (blocked && (reading || indices.length || selectedOnly || page || scope !== 'free' || query !== EMPTY_QUERY)) {
+    setScope('free'); setQuery(EMPTY_QUERY);
     setReading(false); setIndices([]); setError(''); setSelectedOnly(false); setPage(0);
   }
   useEffect(() => {
@@ -128,7 +137,7 @@ function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, 
       box.focus({preventScroll:true});
       box.closest('label')?.scrollIntoView({block:'center', behavior:'instant'});
     }
-  }, [currentPage, chapterId, type, selectedOnly, reading, query]);
+  }, [currentPage, chapterId, type, selectedOnly, reading, query, scope]);
   const shown = new Set(filtered.map(item => item.index));
   const hiddenCount = selectedOnly ? 0 : indices.filter(index => !shown.has(index)).length;
   const removals = indices.filter(index => changes[index]?.saved === '').length;
@@ -216,7 +225,22 @@ function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, 
       <SelectItem id="delete" textValue="仅删除">仅删除</SelectItem>
     </Select>
     <p className="text-body-2-regular text-text-secondary">类型按当前稿到恢复后区分：插入取回文字，删除移除当前文字，替换同时移除并取回文字。</p>
-    {!blocked && result.ok && initialQuery?.text && !selectedOnly && search.ok &&
+    {!blocked && result.ok && occurrence && scope !== 'free' && !selectedOnly && search.ok &&
+      <section aria-label="命中定位" className="flex min-w-0 flex-col gap-2">
+        <p role="status" className="wrap-anywhere text-body-2-medium">
+          {occurrence.side === 'saved' ? '存稿' : '当前稿'}第 {occurrence.number} 次命中 · {scope === 'exact'
+            ? search.hits.size === 0 ? '这次命中不涉及改动。' : `这次命中涉及 ${search.hits.size} 处差异。`
+            : '正在查看本章同一侧的全部同词差异。'}
+        </p>
+        <p className="text-caption-1-regular text-text-secondary">勾选会恢复整处差异。切换范围保留已选项，修改查找文字或侧别会退出本次定位。</p>
+        <Button type="button" variant="secondary" className="self-start" disabled={disabled}
+          onClick={() => {
+            if (disabled || locked.current || cancelled.current) return;
+            setScope(scope === 'exact' ? 'phrase' : 'exact');
+            setPage(0); setError('');
+          }}>{scope === 'exact' ? '查看本章同词差异' : '只看这次命中'}</Button>
+      </section>}
+    {!occurrence && !blocked && result.ok && initialQuery?.text && !selectedOnly && search.ok &&
       initialQuery.text === query.text && initialQuery.side === query.side &&
       <p role="status" className="wrap-anywhere text-body-2-medium">
         {search.hits.size === 0
@@ -226,6 +250,7 @@ function FragmentSession({plan, initialQuery, sourceNumber, blocked, onConfirm, 
     {!blocked && result.ok && <FragmentFind query={query} error={search.ok ? '' : search.error}
       disabled={saved || selectedOnly} onChange={next => {
         if (saved || selectedOnly || locked.current || cancelled.current) return;
+        if (next.text !== query.text || next.side !== query.side) setScope('free');
         setQuery(next); setPage(0); setError('');
       }}/>}
     <p className="text-body-2-regular text-text-secondary">{selectedOnly

@@ -52,14 +52,16 @@ type ComparisonExcerptProps = {
   side: 'before' | 'after';
   label: string;
   matches: BodyMatches;
+  onLocate?: (cursor: {start: number; number: number}, trigger: HTMLElement) => void;
 };
 
 // Parent remounts on source/query changes. Each side keeps only its current offset, not all hits.
-export function ComparisonExcerpt({body, query, side, label, matches}: ComparisonExcerptProps) {
+export function ComparisonExcerpt({body, query, side, label, matches, onLocate}: ComparisonExcerptProps) {
   const [cursor, setCursor] = useState(() => ({start: matches.first, number: 1}));
   const {start, number} = cursor;
   const excerptRef = useRef<HTMLParagraphElement>(null);
   const markRef = useRef<HTMLElement>(null);
+  const locateHintId = useId();
   useEffect(() => {
     const pane = excerptRef.current, mark = markRef.current;
     if (!pane || !mark) return;
@@ -92,5 +94,10 @@ export function ComparisonExcerpt({body, query, side, label, matches}: Compariso
       <Button type="button" size="small" variant="secondary" disabled={number >= matches.count} onClick={() => move(1)}>下一处命中</Button>
       <p role="status" className="text-body-2-regular text-text-secondary">第 {number} / {matches.count} 处命中</p>
     </div>
+    {onLocate && <div className="flex min-w-0 flex-col items-start gap-2">
+      <Button type="button" size="small" variant="secondary" aria-describedby={locateHintId}
+        onClick={event => onLocate({start, number}, event.currentTarget)}>定位这次命中</Button>
+      <p id={locateHintId} className="wrap-anywhere text-caption-1-regular text-text-secondary">查看这次命中涉及的恢复差异，再手动勾选并预览确认；未改动的文字可能没有对应差异。</p>
+    </div>}
   </section>;
 }
