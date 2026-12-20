@@ -32,11 +32,14 @@ const bundled = await build({
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'替换后的新开头'+longText}:x))}>同身份替换正文</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,title:"同身份新章名"}:x))}>同身份替换章名</button>
         <button onClick={() => setLabel('替换来源标签')}>替换来源标签</button>
+        <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'大'.repeat(500001)}:x))}>超限正文</button>
+        <button onClick={() => setRestorable(true)}>恢复权限</button>
         <button onClick={() => setRestorable(false)}>撤去恢复权限</button>
         <output aria-label="合成恢复调用">{JSON.stringify(calls)}</output>
         <output aria-label="重渲染次数">{renders}</output>
         <VersionComparison previous={{id:'unchanged-version',label:'合成存稿',date:'2026-12-04',title:'书名',chapters:initial.map(x=>({...x}))}}
           current={after.map(x=>({...x}))} currentTitle="书名" beforeLabel={label} afterLabel="合成目标"
+          onRestoreFragments={restorable ? id=>setCalls(items=>[...items,id]) : undefined}
           onRestoreChapter={restorable ? id=>setCalls(items=>[...items,id]) : undefined}/>
       </>;
     }
@@ -78,6 +81,10 @@ try {
   assert.ok(await next.isDisabled());
   assert.equal(await prefix(before), '旧开头甲甲');
   assert.equal(await prefix(after), '新开头', 'opposite side has its own cursor');
+  const filter = before.getByRole('button',{name:'只看有改动的命中',exact:true});
+  await filter.click();
+  assert.match(await before.textContent(), /没有涉及改动的命中/);
+  assert.equal(await prefix(before), '旧开头甲甲');
   await back.click();
   assert.equal(await prefix(before), '旧开头甲');
   assert.equal(await page.locator('details[open]').count(), 0);
@@ -138,7 +145,21 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.tw-manuscript-history-change').length === 1);
   await changes.getByRole('button', {name:'恢复本章',exact:true}).click();
   assert.equal(await calls.textContent(), '["c"]', 'filtered restore retains exact underlying chapter ID');
+  await query.fill('');
+  const renamed = changes.getByRole('region',{name:'替换来源标签正文命中',exact:true});
+  const renamedFilter = renamed.getByRole('button',{name:'只看有改动的命中',exact:true});
+  await body.fill('旧开头');
+  await renamedFilter.click();
+  const reset = renamed.getByRole('button',{name:'显示全部命中',exact:true});
+  await reset.waitFor();
   await page.getByRole('button', {name:'撤去恢复权限',exact:true}).click();
+  assert.equal(await reset.count(),0);
+  assert.equal(await renamedFilter.count(),0);
+  await page.getByRole('button',{name:'恢复权限',exact:true}).click();
+  await renamedFilter.waitFor();
+  assert.equal(await reset.count(),0);
+  await page.getByRole('button', {name:'撤去恢复权限',exact:true}).click();
+  await body.fill('');
   assert.equal(await page.getByRole('button', {name:'恢复本章',exact:true}).count(), 0);
   let downloads = 0;
   page.on('download', () => downloads++);
@@ -163,6 +184,17 @@ try {
   await page.getByRole('button', {name:'同身份替换章名',exact:true}).click();
   await report.waitFor({state:'hidden'});
   assert.equal(downloads, 0, 'cancellation and source replacement never download stale reports');
+  await page.getByRole('button',{name:'恢复权限',exact:true}).click();
+  await page.getByRole('button',{name:'超限正文',exact:true}).click();
+  await body.fill('甲甲');
+  const renamedNext = renamed.getByRole('button',{name:'下一处命中',exact:true});
+  await renamedNext.click();
+  await renamedFilter.click();
+  assert.match(await renamed.getByRole('alert').textContent(),/500000/);
+  assert.equal(await prefix(renamed),'旧开头甲');
+  await renamedNext.click();
+  assert.equal(await prefix(renamed),'旧开头甲甲');
+  assert.equal(await calls.textContent(), '["c"]');
   assert.deepEqual(requests, [], 'isolated lifecycle fixture makes no network requests');
   assert.deepEqual(errors, []);
   console.log('PASS comparison session: equivalent rerender preserves filters; same-ID text and label changes reset filters/expanded bodies; filtered restore passes exact ID; read-only removes restore; report preparation/cancel are inert, download failure explicit, same-ID source change discards prepared report');

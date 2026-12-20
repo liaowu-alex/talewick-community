@@ -101,6 +101,15 @@ async function exercise(page) {
   assert.equal(await settings.getByRole('article').count(),0);
   assert.equal(await settings.getByRole('checkbox').count(),0);
   assert.equal(await action('预览恢复后全文').isDisabled(),true);
+  const type = settings.getByRole('button',{name:/差异类型$/});
+  await type.click();
+  await list.getByRole('option',{name:'仅删除',exact:true}).click();
+  await list.waitFor({state:'hidden'});
+  await action('下一处有改动的命中').click();
+  assert.match(await type.textContent(), /全部类型/);
+  assert.deepEqual(await settings.locator('[data-fragment-text]').allTextContents(),['甲','丁']);
+  await settings.getByRole('textbox',{name:'查找差异文字',exact:true}).fill('待改');
+  assert.equal(await action('下一处有改动的命中').count(),0);
   await unchanged();await cancel(1,'未改');
   await excerpt.getByRole('button',{name:'下一处命中',exact:true}).click();await assertCursor(2,'待改');
   const checkSecond=async()=>{

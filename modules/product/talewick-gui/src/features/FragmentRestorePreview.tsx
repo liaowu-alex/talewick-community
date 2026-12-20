@@ -3,6 +3,7 @@ import {Button} from '@/components/base/buttons/button';
 import {Checkbox} from '@/components/base/checkbox/checkbox';
 import {Select, SelectItem} from '@/components/base/select/select';
 import {FragmentFind, FragmentHitExcerpt, fragmentContext} from '@/features/FragmentFind';
+import {indexChangedHits, type ChangedCursor} from '@/model/changed-hits';
 import {findOccurrenceHits, type FragmentOccurrence} from '@/model/fragment-occurrence';
 import {findFragmentHits, sourcePositions, type FragmentQuery} from '@/model/fragment-find';
 import {SavedManuscriptPreview} from '@/features/SavedManuscriptPreview';
@@ -66,7 +67,8 @@ export function FragmentRestorePreview(props: Props) {
   return <FragmentSession key={key} {...props}/>;
 }
 
-function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
+function FragmentSession({plan, initialQuery, occurrence: origin, sourceNumber, blocked, onConfirm, onCancel, onCompare}: Props) {
+  const [occurrence, setOccurrence] = useState(origin);
   const [indices, setIndices] = useState<number[]>([]);
   const [chapterId, setChapterId] = useState<string | null>(null);
   const [type, setType] = useState<ChangeType>('all');
@@ -99,6 +101,19 @@ function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked,
     }
     return findFragmentHits(plan, changes, query);
   }, [plan, changes, query, scope, occurrence, result.ok, blocked]);
+  // Reuse the scoped restore diff. Each hit keeps its original number, even if the
+  // entry point was an unchanged occurrence between two edits.
+  const navigation = useMemo(() => {
+    if (!origin || scope === 'free' || blocked || !result.ok || !changes.length) return null;
+    const {side, text} = origin;
+    const first = changes[0];
+    const body = side === 'current' ? plan.chapters[first.chapterIndex].body : plan.source.chapters[first.sourceIndex].body;
+    return indexChangedHits(body, text, side, changes);
+  }, [origin, plan, result.ok, changes, blocked, scope === 'free']);
+  const rank = navigation?.ok && occurrence ? navigation.lowerBound(occurrence.number) : 0;
+  const isChanged = navigation?.ok && occurrence && navigation.at(rank)?.number === occurrence.number;
+  const previous = navigation?.ok ? navigation.at(rank - 1) : undefined;
+  const next = navigation?.ok ? navigation.at(rank + (isChanged ? 1 : 0)) : undefined;
   const positions = useMemo(() => sourcePositions(changes), [changes]);
   const preview = useMemo(() => {
     if (!reading || !result.ok || !indices.length || blocked) return null;
@@ -122,7 +137,7 @@ function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked,
   const disabled = blocked || saved || !search.ok;
   if (page !== currentPage) setPage(currentPage);
   if (blocked && (reading || indices.length || selectedOnly || page || scope !== 'free' || query !== EMPTY_QUERY)) {
-    setScope('free'); setQuery(EMPTY_QUERY);
+    setScope('free'); setOccurrence(undefined); setQuery(EMPTY_QUERY);
     setReading(false); setIndices([]); setError(''); setSelectedOnly(false); setPage(0);
   }
   useEffect(() => {
@@ -137,13 +152,19 @@ function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked,
       box.focus({preventScroll:true});
       box.closest('label')?.scrollIntoView({block:'center', behavior:'instant'});
     }
-  }, [currentPage, chapterId, type, selectedOnly, reading, query, scope]);
+  }, [currentPage, chapterId, type, selectedOnly, reading, query, scope, occurrence]);
   const shown = new Set(filtered.map(item => item.index));
   const hiddenCount = selectedOnly ? 0 : indices.filter(index => !shown.has(index)).length;
   const removals = indices.filter(index => changes[index]?.saved === '').length;
   const narrowed = type !== 'all' || query.text.length > 0;
   const selectLabel = narrowed ? '全选筛选结果' : chapterId === null || scoped ? '全选差异' : '全选本章差异';
   const clearLabel = narrowed ? '清空筛选结果' : chapterId === null || scoped ? '清空选择' : '清空本章选择';
+
+  function jumpTo(cursor?: ChangedCursor) {
+    if (!occurrence || !cursor || disabled || selectedOnly || scope !== 'exact' || locked.current || cancelled.current) return;
+    setOccurrence({...occurrence, start:cursor.start, number:cursor.number});
+    setType('all'); setPage(0); setError('');
+  }
 
   function returnToChange(markIndex: number) {
     // Every selection is kept in manuscript order, exactly like the preview marks.
@@ -232,7 +253,19 @@ function FragmentSession({plan, initialQuery, occurrence, sourceNumber, blocked,
             ? search.hits.size === 0 ? '这次命中不涉及改动。' : `这次命中涉及 ${search.hits.size} 处差异。`
             : '正在查看本章同一侧的全部同词差异。'}
         </p>
-        <p className="text-caption-1-regular text-text-secondary">勾选会恢复整处差异。切换范围保留已选项，修改查找文字或侧别会退出本次定位。</p>
+        {scope === 'exact' && navigation && (navigation.ok ? <>
+          <p role="status" className="text-body-2-regular">
+            {isChanged ? `有改动的命中 · 第 ${rank + 1} / ${navigation.count} 次` : `本章这一侧有 ${navigation.count} 次命中涉及改动`}
+          </p>
+          {navigation.count > 0 && <div className="flex flex-wrap gap-2">
+            <Button type="button" size="small" variant="secondary" disabled={disabled || !previous}
+              onClick={() => jumpTo(previous)}>上一处有改动的命中</Button>
+            <Button type="button" size="small" variant="secondary" disabled={disabled || !next}
+              onClick={() => jumpTo(next)}>下一处有改动的命中</Button>
+          </div>}
+          {type !== 'all' && <p className="text-caption-1-regular text-text-secondary">跳转命中将显示全部差异类型。</p>}
+        </> : <p role="alert" className="text-body-2-regular text-text-error-primary">{navigation.error}</p>)}
+        <p className="text-caption-1-regular text-text-secondary">勾选会恢复整处差异。跳转保留已选项，同一处差异只恢复一次。修改查找文字或侧别会退出本次定位。</p>
         <Button type="button" variant="secondary" className="self-start" disabled={disabled}
           onClick={() => {
             if (disabled || locked.current || cancelled.current) return;

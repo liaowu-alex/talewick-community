@@ -7,6 +7,8 @@ import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
 import {ComparisonFind, ComparisonExcerpt} from '@/features/ComparisonFind';
 import {findComparisonHits, toFragmentQuery, type ComparisonQuery} from '@/model/comparison-find';
+import {listChapterChanges} from '@/model/fragment-restore';
+import {indexChangedHits, type ChangedHits} from '@/model/changed-hits';
 import type {FragmentOccurrence} from '@/model/fragment-occurrence';
 import type {FragmentQuery} from '@/model/fragment-find';
 import {ComparisonReportExport} from './ComparisonReportExport';
@@ -222,7 +224,17 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
         <Button type="button" variant="secondary" size="small" disabled={!visibleEntries.length || selectedIndex >= visibleEntries.length - 1} onClick={() => locate(selectedIndex + 1)}>下一项差异</Button>
       </div>
     </>}
-    <div key={contentRevision} className="flex min-w-0 flex-col gap-4">
+    <div key={contentRevision} className="flex min-w-0 flex-col gap-4" onFocusCapture={event => {
+      // Reverse tabbing can move focus underneath the wrapped sticky toolbar.
+      const button = event.target;
+      if (!(button instanceof HTMLButtonElement)) return;
+      requestAnimationFrame(() => {
+        if (!toolbar.current || document.activeElement !== button || !button.matches(':focus-visible')) return;
+        if (button.getBoundingClientRect().top < toolbar.current.getBoundingClientRect().bottom) {
+          button.scrollIntoView({block:'end', inline:'nearest', behavior:'instant'});
+        }
+      });
+    }}>
       {visibleEntries.map((entry, index) => {
         const {id, before, after, beforeIndex, afterIndex, moved} = entry;
         const locateOccurrence = (side: FragmentOccurrence['side']) =>
@@ -230,6 +242,18 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             ? (cursor: {start: number; number: number}, trigger: HTMLElement) => {
               const query = {text:bodyQuery.text, side};
               onRestoreFragments(id, trigger, query, {...query, chapterId:id, ...cursor});
+            } : undefined;
+        const changedLoader = (side: FragmentOccurrence['side']) =>
+          onRestoreFragments && before && after && before.body !== after.body
+            ? (): ChangedHits => {
+              try {
+                const pair = listChapterChanges(after.body, before.body);
+                if (!pair.ok) return pair;
+                const body = side === 'saved' ? before.body : after.body;
+                return indexChangedHits(body, bodyQuery.text, side, pair.changes);
+              } catch {
+                return {ok:false, error:'无法计算本章改动，请继续使用全部命中。'};
+              }
             } : undefined;
         const hits = search.ok ? search.hits.get(id) : undefined;
         const title = (after ?? before)?.title || '未命名章节';
@@ -246,9 +270,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
           {before && hits?.before && <ComparisonExcerpt body={before.body} query={bodyQuery.text}
-            side="before" label={beforeLabel} matches={hits.before} onLocate={locateOccurrence('saved')}/>}
+            side="before" label={beforeLabel} matches={hits.before} onLocate={locateOccurrence('saved')} loadChanged={changedLoader('saved')}/>}
           {after && hits?.after && <ComparisonExcerpt body={after.body} query={bodyQuery.text}
-            side="after" label={afterLabel} matches={hits.after} onLocate={locateOccurrence('current')}/>}
+            side="after" label={afterLabel} matches={hits.after} onLocate={locateOccurrence('current')} loadChanged={changedLoader('current')}/>}
           {before?.body !== after?.body && <ChapterText before={before} after={after} beforeLabel={beforeLabel} afterLabel={afterLabel}/>}
           {onRestoreFragments && before && after && before.body !== after.body &&
             <Button type="button" variant="secondary" size="small" className="self-start scroll-mb-4"

@@ -101,26 +101,45 @@ export function listFragmentChanges(plan: FragmentRestorePlan):
   for (const {chapterIndex, sourceIndex} of pairs) {
     const current = plan.chapters[chapterIndex].body;
     const saved = plan.source.chapters[sourceIndex].body;
-    let offset = 0;
-    let group: FragmentChange | undefined;
-    for (const part of diffVersionText(current, saved)) {
-      if (part.kind === 'equal') {
-        group = undefined;
-        offset += part.text.length;
-        continue;
-      }
-      if (!group) {
-        if (changes.length >= maxChanges) return {ok: false, limit: true, error: '正文差异超过 500 处，请选择差异较少的存稿。'};
-        group = {chapterIndex, sourceIndex, start: offset, end: offset, current: '', saved: ''};
-        changes.push(group);
-      }
-      if (part.kind === 'delete') {
-        group.current += part.text;
-        offset += part.text.length;
-        group.end = offset;
-      } else {
-        group.saved += part.text;
-      }
+    const pair = chapterChanges(current, saved, chapterIndex, sourceIndex, maxChanges - changes.length);
+    if (!pair.ok) return pair;
+    changes.push(...pair.changes);
+  }
+  return {ok: true, changes};
+}
+
+/** Keep the comparison cursor aligned with restoration, including ambiguous repeated text.
+ * Comparison runs in the other direction, so its display segments cannot supply these offsets.
+ */
+export function listChapterChanges(current: string, saved: string) {
+  if (current.length + saved.length > maxUnits) {
+    return {ok:false as const, error:'本章两侧正文合计超过 500000 个 UTF-16 单位，无法筛选涉及改动的命中。'};
+  }
+  return chapterChanges(current, saved, 0, 0, maxChanges);
+}
+
+function chapterChanges(current: string, saved: string, chapterIndex: number, sourceIndex: number, remaining: number):
+  {ok: true; changes: FragmentChange[]} | {ok: false; error: string; limit: true} {
+  const changes: FragmentChange[] = [];
+  let offset = 0;
+  let group: FragmentChange | undefined;
+  for (const part of diffVersionText(current, saved)) {
+    if (part.kind === 'equal') {
+      group = undefined;
+      offset += part.text.length;
+      continue;
+    }
+    if (!group) {
+      if (changes.length >= remaining) return {ok: false, limit: true, error: '正文差异超过 500 处，请选择差异较少的存稿。'};
+      group = {chapterIndex, sourceIndex, start: offset, end: offset, current: '', saved: ''};
+      changes.push(group);
+    }
+    if (part.kind === 'delete') {
+      group.current += part.text;
+      offset += part.text.length;
+      group.end = offset;
+    } else {
+      group.saved += part.text;
     }
   }
   return {ok: true, changes};
