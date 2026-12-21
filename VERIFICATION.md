@@ -84,4 +84,4 @@ npm run test:review
 node ../../../tools/check-public.mjs
 ```
 
-[GitHub Actions](https://github.com/liaowu-boos/talewick-community/actions) independently verifies pushed commits.
+[GitHub Actions](https://github.com/liaowu-alex/talewick-community/actions) independently verifies pushed commits.
