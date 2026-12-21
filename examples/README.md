@@ -1,7 +1,7 @@
 # 阅读示例 / Reading examples
 
-以下六篇为使用 Talewick 创作的中文短篇，仅提供正文，不附内部样本、检索结果或评审记录。最新两篇为 2026-10-09 交付的修订稿，经过产品生成、修订及人工编辑，不应视为模型一次生成的原始输出。
-These six Chinese stories were created with Talewick. Only manuscript text is included, without private source material, retrieval results, or evaluation records. The latest two are revised manuscripts delivered on 2026-10-09 after generation, revision, and human editing; they are not raw single-pass model outputs.
+以下六篇中文短篇使用 Fictionwick 的早期版本创作，仅提供正文，不附内部样本、检索结果或评审记录。最新两篇为 2026-10-09 交付的修订稿，经过产品生成、修订及人工编辑，不应视为模型一次生成的原始输出。
+These six Chinese stories were created with an early version of Fictionwick. Only manuscript text is included, without private source material, retrieval results, or evaluation records. The latest two are revised manuscripts delivered on 2026-10-09 after generation, revision, and human editing; they are not raw single-pass model outputs.
 
 | 作品 / Story | 正文 / Text |
 | --- | --- |
