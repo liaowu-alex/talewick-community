@@ -1,16 +1,24 @@
 # Fictionwick
 
-**从一个故事想法，到可以继续打磨的小说。**
+![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
 
-[fictionwick.com](https://fictionwick.com) · [项目主页](../README.md) · 中文 · [English](../README.en.md) · [Discord 交流群](https://discord.gg/ce2GZhk2EH)
+在本机写中文短篇小说。选中一段，让 AI 试写另一种版本，再逐句决定哪些修改留在稿子里。
 
-Fictionwick 是一个在本机运行的 AI 小说创作工作台，主要面向中文短篇创作。你可以和助手讨论故事、生成分章初稿、阅读与编辑正文，再针对整篇或选中段落提出修改，决定哪些建议进入最终稿件。
+[fictionwick.com](https://fictionwick.com) · [项目主页](../README.md) · [快速开始](#快速开始) · [English](../README.en.md) · [Discord 交流群](https://discord.gg/ce2GZhk2EH)
 
-项目将创作界面、资料管理、写作流程和验证工具分开维护，保留清晰的模块接口，方便作者使用、开发者扩展和研究者检查流程。
+![《雨停之前》样稿的原句、对比、修改稿和采纳选项](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
 
-> 当前为持续开发中的预览项目。推荐从源码启动；本地历史发布包、实验报告和静态演示不代表当前源码的发布验收。界面和主要说明以中文为主，英文 README 不表示产品已完成英文适配。
+[演示视频 · 8 秒 MP4](https://github.com/liaowu-alex/talewick-community/blob/e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.mp4) · [视频和截图 ZIP](https://github.com/liaowu-alex/talewick-community/archive/e3f615b2404f3501b3b30c5ed431096abe7729a2.zip)
 
-![Fictionwick 创作工作台](workspace.png)
+原稿写的是「她把钥匙攥紧，指节渐渐发白。」建议稿改成「她把钥匙攥紧，又缓缓松开。」同一把钥匙，两个动作，人物的心境也变了。
+
+## 文稿审阅
+
+![《雨停之前》第一章，红色删除线标出原句，绿色标出建议替换的句子。](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/workspace.jpg)
+
+演示使用内置样稿的界面截图。红色是原句，绿色是建议。你可以保留原文、采纳修改，也可以打开版本记录。
+
+> 当前为开发预览版，主要界面为中文。请从源码启动。示例展示审阅操作，未调用在线模型。
 
 ## 最近更新 · 2026-11-06
 

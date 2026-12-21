@@ -1,12 +1,25 @@
 # Fictionwick
 
-A local AI writing workspace for **Chinese short fiction**. Try a different ending, compare it with your draft, and decide which version to keep.
+![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
+
+A local workspace for writing **Chinese short fiction**. Select a passage, ask AI for a different take and decide which lines belong in your story.
 
 [fictionwick.com](https://fictionwick.com) · [Quick start](#quick-start) · [Full guide](README.en.md) · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH) · [Report an issue](https://github.com/liaowu-alex/talewick-community/issues)
 
-[![Fictionwick illustrates how a draft changes as the writer reviews a suggested revision.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@66b89030a56a1691e322948fd7e8e190318ff4cb/examples/overview.svg)](./examples/overview.svg)
+![Reviewing a line in a Chinese short story. Switch between the original, a comparison and the revision before deciding whether to accept it.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
 
-**Developer preview.** The interface is in Chinese. [See the workspace](examples/workspace.png) or [read six stories](examples/README.md) created with Fictionwick.
+[Demo · 8 s MP4](https://github.com/liaowu-alex/talewick-community/blob/e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.mp4) · [Video and screenshot ZIP](https://github.com/liaowu-alex/talewick-community/archive/e3f615b2404f3501b3b30c5ed431096abe7729a2.zip)
+
+**Original**  “She gripped the key, her knuckles turning white.”<br>
+**Suggestion**  “She gripped the key, then slowly relaxed her hand.”
+
+## Manuscript review
+
+![A sample chapter in review mode. The original sentence is crossed out in red and the suggested change appears in green.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/workspace.jpg)
+
+Loosening her grip changes the mood of the scene. You can keep the original, accept the change or revisit an earlier version. The walkthrough uses screenshots of the built-in review sample. The lines above are translated from Chinese.
+
+**Developer preview.** The interface is in Chinese. [Read six example stories](examples/README.md) or [see the start screen](examples/workspace.png).
 
 ## Try a revision
 

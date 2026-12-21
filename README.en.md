@@ -1,16 +1,27 @@
 # Fictionwick
 
-**Turn a story idea into a draft you can keep shaping.**
+![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
 
-[fictionwick.com](https://fictionwick.com) · [Overview](README.md) · English · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH)
+A local workspace for writing **Chinese short fiction**. Select a passage, ask AI for a different take and decide which lines belong in your story.
 
-Fictionwick is a locally hosted AI fiction workspace, primarily designed for Chinese short fiction. Discuss an idea with the assistant, generate a chapter-based draft, read and edit it, then request changes to the whole manuscript or a selected passage. You decide which suggestions become part of your story.
+[fictionwick.com](https://fictionwick.com) · [Overview](README.md) · [Quick start](#quick-start) · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH)
 
-The project separates the writing interface, source material management, writing workflow, and validation tools. Clear module boundaries make the workflow easier to extend and inspect.
+![Reviewing a line in a Chinese short story. Switch between the original, a comparison and the revision before deciding whether to accept it.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
 
-> This is a preview project under active development. Start from source using the instructions below. Historical local release bundles, experiment reports, and static demos do not certify the current source version. The interface and most documentation are in Chinese; this English README does not imply full English product support.
+[Demo · 8 s MP4](https://github.com/liaowu-alex/talewick-community/blob/e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.mp4) · [Video and screenshot ZIP](https://github.com/liaowu-alex/talewick-community/archive/e3f615b2404f3501b3b30c5ed431096abe7729a2.zip)
 
-![Fictionwick workspace](examples/workspace.png)
+**Original**  “She gripped the key, her knuckles turning white.”<br>
+**Suggestion**  “She gripped the key, then slowly relaxed her hand.”
+
+## Manuscript review
+
+![A sample chapter in review mode. The original sentence is crossed out in red and the suggested change appears in green.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/workspace.jpg)
+
+Loosening her grip changes the mood of the scene. You can keep the original, accept the change or revisit an earlier version. The walkthrough uses screenshots of the built-in review sample. The lines above are translated from Chinese.
+
+Fictionwick separates the writing interface, reference library, writing workflow and validation tools so you can inspect each part independently.
+
+> This developer preview has a Chinese interface. Start from source using the instructions below. The review sample runs without a live model call. Generating new text requires a configured provider.
 
 ## Latest update · 2026-11-06
 
