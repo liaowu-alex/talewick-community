@@ -2,7 +2,7 @@
 
 **Turn a story idea into a draft you can keep shaping.**
 
-[中文](README.md) | English
+[Overview](README.md) · English · [Chinese guide](examples/README.zh-CN.md)
 
 Talewick is a locally hosted AI fiction workspace, primarily designed for Chinese short fiction. Discuss an idea with the assistant, generate a chapter-based draft, read and edit it, then request changes to the whole manuscript or a selected passage. You decide which suggestions become part of your story.
 
@@ -69,7 +69,7 @@ Private manuscripts, analysis samples, historical tasks, and captured model resp
 To clone with Git, run:
 
 ```sh
-git clone https://github.com/liaowu-boos/talewick-community.git
+git clone https://github.com/liaowu-alex/talewick-community.git
 cd talewick-community
 ```
 

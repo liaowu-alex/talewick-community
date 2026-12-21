@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="380" viewBox="0 0 1120 380" role="img" aria-labelledby="title desc">
+<title id="title">Revising a story in Talewick</title>
+<desc id="desc">An English illustration of a revision. The writer swaps an explanation of fear for a small action.</desc>
+<rect x="0" y="0" width="1120" height="380" rx="12" fill="#101518" stroke="none" stroke-width="1" />
+<circle cx="46" cy="39" r="6" fill="#ffaf81"/>
+<text x="64" y="45" font-size="17" font-family="Arial, Helvetica, sans-serif" font-weight="700" letter-spacing="1.8" fill="#ffaf81" text-anchor="start" >TALEWICK</text>
+<text x="1078" y="46" font-size="18" font-family="Arial, Helvetica, sans-serif" font-weight="500" letter-spacing="0" fill="#abb8b7" text-anchor="end" >A revision in two drafts</text>
+<path d="M40 72L1080 72" fill="none" stroke="#35413f" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<rect x="40" y="98" width="471" height="246" rx="9" fill="#f7e7ce" stroke="none" stroke-width="1" />
+<rect x="535" y="98" width="545" height="246" rx="9" fill="#fff8e9" stroke="none" stroke-width="1" />
+<text x="68" y="139" font-size="16" font-family="Arial, Helvetica, sans-serif" font-weight="700" letter-spacing="1.8" fill="#81593a" text-anchor="start" >FIRST DRAFT</text>
+<text x="563" y="139" font-size="16" font-family="Arial, Helvetica, sans-serif" font-weight="700" letter-spacing="1.8" fill="#486c54" text-anchor="start" >SUGGESTED REVISION</text>
+<text x="68" y="199" font-size="32" font-family="Georgia, Times New Roman, serif" font-weight="400" letter-spacing="0" fill="#513926" text-anchor="start" >He was afraid to read</text>
+<text x="68" y="239" font-size="32" font-family="Georgia, Times New Roman, serif" font-weight="400" letter-spacing="0" fill="#513926" text-anchor="start" >the letter.</text>
+<path d="M68 250Q126 243 198 251" fill="none" stroke="#d96c42" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M68 274L481 274" fill="none" stroke="#d6bfa4" stroke-width="1" stroke-linecap="round" stroke-linejoin="round" />
+<text x="68" y="314" font-size="23" font-family="Arial, Helvetica, sans-serif" font-weight="600" letter-spacing="0" fill="#66452f" text-anchor="start" >Show the fear through a gesture.</text>
+<text x="563" y="195" font-size="31" font-family="Georgia, Times New Roman, serif" font-weight="400" letter-spacing="0" fill="#273b32" text-anchor="start" >He folded the envelope in half,</text>
+<text x="563" y="236" font-size="31" font-family="Georgia, Times New Roman, serif" font-weight="400" letter-spacing="0" fill="#273b32" text-anchor="start" >then in half again.</text>
+<path d="M562 247Q676 241 789 246" fill="none" stroke="#6a9b70" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<g transform="translate(947 265) rotate(-8) scale(.5)">
+<rect x="0" y="0" width="180" height="116" rx="6" fill="#fbceb2" stroke="#70432d" stroke-width="2" />
+<path d="M4 112L73 55 M107 55L176 112" fill="none" stroke="#70432d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<path d="M1 4L81 72Q90 79 99 72L179 4" fill="#fbceb2" stroke="#70432d" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+<circle cx="90" cy="73" r="13" fill="#70432d"/>
+<path d="M85 74L89 77L96 68" fill="none" stroke="#fbceb2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</g>
+<text x="563" y="313" font-size="22" font-family="Arial, Helvetica, sans-serif" font-weight="600" letter-spacing="0" fill="#446552" text-anchor="start" >The writer chooses what stays.</text>
+</svg>
