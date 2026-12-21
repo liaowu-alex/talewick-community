@@ -5,6 +5,8 @@ import {Select, SelectItem} from '@/components/base/select/select';
 import {buildComparisonOverview, filterComparisonEntries, type ChangeFilter, type ComparisonEntry} from '@/model/comparison-overview';
 import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
+import {ChapterHitScan} from '@/features/ChapterHitScan';
+import {useChapterScan} from '@/features/useChapterScan';
 import {ComparisonFind, ComparisonExcerpt} from '@/features/ComparisonFind';
 import {findComparisonHits, toFragmentQuery, type ComparisonQuery} from '@/model/comparison-find';
 import {listChapterChanges} from '@/model/fragment-restore';
@@ -112,8 +114,11 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const [contentRevision, setContentRevision] = useState(0);
   const candidates = useMemo(() => filterComparisonEntries(entries, filter, query), [entries, filter, query]);
   const search = useMemo(() => findComparisonHits(candidates, bodyQuery), [candidates, bodyQuery]);
-  const visibleEntries = useMemo(() => search.ok
+  const matches = useMemo(() => search.ok
     ? candidates.filter(entry => search.hits.has(entry.id)) : [], [candidates, search]);
+  const canScan = Boolean(onRestoreFragments && bodyQuery.text && search.ok && matches.length);
+  const scan = useChapterScan(matches, bodyQuery, canScan);
+  const visibleEntries = scan.visible;
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const toolbar = useRef<HTMLDivElement | null>(null);
   const filterInput = useRef<HTMLInputElement | null>(null);
@@ -121,7 +126,17 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
 
   useEffect(() => () => { focusRequest.current++; }, []);
 
+  function changeScanView(clear: boolean) {
+    const selected = visibleEntries[selectedIndex];
+    const next = clear || scan.only ? matches : matches.filter(entry => scan.byId.get(entry.id)?.status === 'matched');
+    focusRequest.current++;
+    setSelectedIndex(Math.max(0, next.indexOf(selected)));
+    if (clear) scan.clear();
+    else scan.toggle();
+  }
+
   function resetNavigation() {
+    scan.clear();
     focusRequest.current++;
     setSelectedIndex(0);
     setContentRevision(value => value + 1);
@@ -196,9 +211,12 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
         <ComparisonFind query={bodyQuery} error={search.ok ? '' : search.error}
           onChange={value => {setBodyQuery(value); resetNavigation();}}/>
         {bodyQuery.text && search.ok && <p className="text-caption-1-regular text-text-secondary">
-          {visibleEntries.length} 章命中。报告仍导出完整对比。
+          {matches.length} 章命中。报告仍导出完整对比。
           {onRestoreFragments && '恢复本章片段会沿用查找文字和范围，只列与改动相交的差异。'}
         </p>}
+        {canScan && <ChapterHitScan total={matches.length} results={scan.results} running={scan.running}
+          only={scan.only} onStart={scan.start} onPause={scan.pause}
+          onClear={() => changeScanView(true)} onToggle={() => changeScanView(false)}/>}
         <Select aria-label="选择差异章节" selectedKey={visibleEntries.length ? String(selectedIndex) : null}
           isDisabled={visibleEntries.length === 0} placeholder="暂无匹配差异" popoverIsNonModal={false} triggerClassName="w-full"
           onSelectionChange={key => {
@@ -241,6 +259,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           onRestoreFragments && before && after && before.body !== after.body
             ? (cursor: {start: number; number: number}, trigger: HTMLElement) => {
               const query = {text:bodyQuery.text, side};
+              if (scan.running) scan.pause();
               onRestoreFragments(id, trigger, query, {...query, chapterId:id, ...cursor});
             } : undefined;
         const changedLoader = (side: FragmentOccurrence['side']) =>
@@ -255,6 +274,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
                 return {ok:false, error:'无法计算本章改动，请继续使用全部命中。'};
               }
             } : undefined;
+        const result = scan.byId.get(id);
         const hits = search.ok ? search.hits.get(id) : undefined;
         const title = (after ?? before)?.title || '未命名章节';
         return <section key={id} className="tw-manuscript-history-change flex min-w-0 flex-col gap-3">
@@ -269,6 +289,27 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           {before && after && moved && <p className="text-body-2-medium">{beforeIndex === afterIndex
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
+          {canScan && (scan.running || scan.results.length > 0) &&
+            <section aria-label="本章核对结果" className="flex min-w-0 flex-col gap-2 rounded-xl bg-background-secondary-default p-3">
+              {!result ? <p className="text-body-2-regular">本章未核对</p>
+                : 'reason' in result
+                  ? <p className="wrap-anywhere text-body-2-regular">{result.status === 'error' ? '核对失败' : '不适用'} · {result.reason}</p>
+                  : <>
+                    <p className="text-body-2-medium">{result.status === 'matched' ? '命中涉及改动' : '仅上下文 · 命中未涉及改动'}</p>
+                    {(['before','after'] as const).map(key => {
+                      const summary = result[key];
+                      if (!summary) return null;
+                      const label = key === 'before' ? '存稿' : '当前稿';
+                      const locateFirst = locateOccurrence(key === 'before' ? 'saved' : 'current');
+                      const first = summary.first;
+                      return <div key={key} className="flex flex-wrap items-center gap-2">
+                        <p className="text-body-2-regular">{label}有 {summary.count} 处命中涉及改动{first && `，首处为原文第 ${first.number} 次命中`}</p>
+                        {first && locateFirst && <Button type="button" variant="secondary" size="small" className="scroll-mt-24"
+                          onClick={event => locateFirst(first, event.currentTarget)}>定位{label}首处改动</Button>}
+                      </div>;
+                    })}
+                  </>}
+            </section>}
           {before && hits?.before && <ComparisonExcerpt body={before.body} query={bodyQuery.text}
             side="before" label={beforeLabel} matches={hits.before} onLocate={locateOccurrence('saved')} loadChanged={changedLoader('saved')}/>}
           {after && hits?.after && <ComparisonExcerpt body={after.body} query={bodyQuery.text}

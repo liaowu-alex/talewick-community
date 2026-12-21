@@ -76,6 +76,31 @@ async function exercise(page) {
   // Reordered chapters with the same title. Pick the second changed occurrence on the saved side and
   // exercise widening, hidden selections and return without changing any manuscript.
   await bodyInput.fill('己');
+  const scan = comparison.getByRole('region',{name:'跨章核对',exact:true});
+  const result = comparison.getByRole('region',{name:'本章核对结果',exact:true});
+  const control = name => scan.getByRole('button',{name,exact:true});
+  await control('核对各章改动').click();
+  const firstSaved = result.getByRole('button',{name:'定位存稿首处改动',exact:true});
+  await firstSaved.waitFor();
+  assert.match(await result.textContent(), /存稿有 2 处/);
+  assert.match(await result.textContent(), /当前稿有 0 处/);
+  assert.equal(await result.getByRole('button',{name:'定位当前稿首处改动'}).count(),0);
+  await firstSaved.click();
+  await settings.waitFor();
+  assert.match(await settings.textContent(),/存稿第 1 次命中/);
+  assert.deepEqual(await settings.locator('[data-fragment-text]').allTextContents(), ['乙','己']);
+  assert.equal(await settings.getByRole('checkbox').isChecked(),false);
+  await restore.getByRole('button',{name:'取消恢复',exact:true}).click();
+  await firstSaved.waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent === '定位存稿首处改动');
+  await unchanged();
+  await choose(comparison,'查找正文范围','目标正文');
+  assert.equal(await result.count(),0);
+  await control('核对各章改动').click();
+  await result.getByText('仅上下文 · 命中未涉及改动').waitFor();
+  assert.equal(await control('只看命中改动的章节').isDisabled(),true);
+  await choose(comparison,'查找正文范围','两侧正文');
+  assert.equal(await result.count(),0);
   const savedHits = rows.locator('section').filter({has: page.locator('mark[data-comparison-hit="before"]')});
   const locate = savedHits.getByRole('button', {name:'定位这次命中', exact:true});
   const currentHits = rows.locator('section').filter({has: page.locator('mark[data-comparison-hit="after"]')});
@@ -151,6 +176,7 @@ async function exercise(page) {
   await bodyInput.fill('另一历史A');await choose(comparison,'查找正文范围','目标正文');
   assert.equal(await comparison.getByRole('button',{name:'定位这次命中'}).count(), 0);
   assert.equal(await changed(comparison).count(), 0);
+  assert.equal(await scan.count(), 0);
   await comparison.getByRole('button',{name:'交换对比方向',exact:true}).click();await assertDefaults();
   await host.getByRole('button',{name:'关闭窗口',exact:true}).click();await unchanged();
   await openHistory(page);await host.getByRole('button',{name:'对比版本',exact:true}).click();

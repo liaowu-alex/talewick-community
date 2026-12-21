@@ -26,8 +26,11 @@ const bundled = await build({
       const [label,setLabel] = useState('合成来源');
       const [restorable,setRestorable] = useState(true);
       const [calls,setCalls] = useState<string[]>([]);
+      const [many,setMany] = useState(false);
+      const extra = many ? Array.from({length:24},(_,i)=>({id:'multi-'+i,title:'合成测试',body:'旧位置'+i})) : [];
       const [renders,setRenders] = useState(0);
       return <>
+        <button onClick={() => setMany(true)}>加入多章</button>
         <button onClick={() => setRenders(x=>x+1)}>无内容变化重渲染</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'替换后的新开头'+longText}:x))}>同身份替换正文</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,title:"同身份新章名"}:x))}>同身份替换章名</button>
@@ -37,8 +40,8 @@ const bundled = await build({
         <button onClick={() => setRestorable(false)}>撤去恢复权限</button>
         <output aria-label="合成恢复调用">{JSON.stringify(calls)}</output>
         <output aria-label="重渲染次数">{renders}</output>
-        <VersionComparison previous={{id:'unchanged-version',label:'合成存稿',date:'2026-12-04',title:'书名',chapters:initial.map(x=>({...x}))}}
-          current={after.map(x=>({...x}))} currentTitle="书名" beforeLabel={label} afterLabel="合成目标"
+        <VersionComparison previous={{id:'unchanged-version',label:'合成存稿',date:'2026-12-04',title:'书名',chapters:initial.concat(extra).map(x=>({...x}))}}
+          current={after.concat(extra.map(x=>({...x,body:'新'+x.body.slice(1)}))).map(x=>({...x}))} currentTitle="书名" beforeLabel={label} afterLabel="合成目标"
           onRestoreFragments={restorable ? id=>setCalls(items=>[...items,id]) : undefined}
           onRestoreChapter={restorable ? id=>setCalls(items=>[...items,id]) : undefined}/>
       </>;
@@ -149,14 +152,26 @@ try {
   const renamed = changes.getByRole('region',{name:'替换来源标签正文命中',exact:true});
   const renamedFilter = renamed.getByRole('button',{name:'只看有改动的命中',exact:true});
   await body.fill('旧开头');
+  const scan = page.getByRole('region',{name:'跨章核对',exact:true});
+  const row = changes.getByRole('region',{name:'本章核对结果',exact:true});
+  const btn = name => page.getByRole('button',{name,exact:true});
+  const start = btn('核对各章改动');
+  const only = btn('只看命中改动的章节');
+  await start.click();
+  await only.click();
+  assert.equal(await row.count(),1);
   await renamedFilter.click();
   const reset = renamed.getByRole('button',{name:'显示全部命中',exact:true});
   await reset.waitFor();
   await page.getByRole('button', {name:'撤去恢复权限',exact:true}).click();
   assert.equal(await reset.count(),0);
   assert.equal(await renamedFilter.count(),0);
+  assert.equal(await scan.count(),0);
+  assert.equal(await row.count(),0);
   await page.getByRole('button',{name:'恢复权限',exact:true}).click();
   await renamedFilter.waitFor();
+  assert.equal(await row.count(),0);
+  await start.waitFor();
   assert.equal(await reset.count(),0);
   await page.getByRole('button', {name:'撤去恢复权限',exact:true}).click();
   await body.fill('');
@@ -195,8 +210,64 @@ try {
   await renamedNext.click();
   assert.equal(await prefix(renamed),'旧开头甲甲');
   assert.equal(await calls.textContent(), '["c"]');
+  await start.click();
+  await row.getByText(/核对失败.*500000/).waitFor();
+  assert.match(await scan.textContent(),/失败 1 章/);
+  assert.equal(await only.isDisabled(),true);
+  await body.fill('未修改正文');
+  assert.equal(await row.count(),0);
+  await start.click();
+  await row.getByText(/不适用/).waitFor();
+  assert.equal(await only.isDisabled(),true);
+  await btn('加入多章').click();
+  await body.fill('旧');
+  assert.equal(await changes.count(),26);
+  // Stop time between batches so even a fast browser exercises the paused state.
+  await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:01Z'));
+  const press = locator => locator.evaluate(el => el.click());
+  await press(start);
+  await btn('暂停核对').waitFor();
+  await page.clock.runFor(20);
+  await press(btn('暂停核对'));
+  const progress = await scan.textContent();
+  assert.match(progress,/核对已暂停/);
+  await page.clock.runFor(400);
+  assert.equal(await scan.textContent(),progress);
+  assert.ok(await row.filter({hasText:'本章未核对'}).count()>0);
+  if (await only.isEnabled()) {
+    await press(only);
+    assert.ok(await btn('继续核对').isDisabled());
+    assert.equal(await row.filter({hasText:'本章未核对'}).count(),0);
+    await press(btn('显示全部匹配章节'));
+    assert.equal(await scan.textContent(),progress);
+  }
+  await press(btn('继续核对'));
+  await page.clock.resume();
+  await scan.getByText(/核对结束/).waitFor();
+  assert.match(await scan.textContent(),/涉及改动 25 章.*失败 1 章/);
+  await only.click();
+  assert.equal(await changes.count(),25);
+  assert.equal(await row.filter({hasText:'核对失败'}).count(),0);
+  await btn('无内容变化重渲染').click();
+  assert.equal(await changes.count(),25);
+  await btn('清除核对').click();
+  assert.equal(await changes.count(),26);
+  assert.equal(await row.count(),0);
+  await start.click();
+  await query.fill('合成测试');
+  await page.waitForTimeout(200);
+  assert.equal(await row.count(),0);
+  assert.match(await scan.textContent(),/已核对 0 \/ 24 章/);
+  await start.click();
+  await scan.getByText(/核对结束/).waitFor();
+  await btn('同身份替换正文').click();
+  assert.equal(await scan.count(),0);
+  assert.equal(await row.count(),0);
+  assert.equal(await calls.textContent(), '["c"]');
   assert.deepEqual(requests, [], 'isolated lifecycle fixture makes no network requests');
   assert.deepEqual(errors, []);
+  console.log('PASS chapter scan lifecycle: pause, resume, invalidation, permissions, limits and failure isolation');
   console.log('PASS comparison session: equivalent rerender preserves filters; same-ID text and label changes reset filters/expanded bodies; filtered restore passes exact ID; read-only removes restore; report preparation/cancel are inert, download failure explicit, same-ID source change discards prepared report');
 } finally {
   await context?.close();
