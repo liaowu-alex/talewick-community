@@ -1,8 +1,8 @@
-# Contributing to Talewick
+# Contributing to Fictionwick
 
 [中文](CONTRIBUTING.md) | English
 
-Issues, feature discussions, and Pull Requests are welcome. See [README](README.en.md#contributing) for development and test commands.
+Issues, feature discussions, and pull requests are welcome. The [local development guide](README.en.md#local-development) explains how to start the backend and frontend, run tests, and build the project.
 
 ## Submitting changes
 
