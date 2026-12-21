@@ -1,16 +1,16 @@
-# Talewick
+# Fictionwick
 
 **Turn a story idea into a draft you can keep shaping.**
 
-[Overview](README.md) · English · [Chinese guide](examples/README.zh-CN.md)
+[fictionwick.com](https://fictionwick.com) · [Overview](README.md) · English · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH)
 
-Talewick is a locally hosted AI fiction workspace, primarily designed for Chinese short fiction. Discuss an idea with the assistant, generate a chapter-based draft, read and edit it, then request changes to the whole manuscript or a selected passage. You decide which suggestions become part of your story.
+Fictionwick is a locally hosted AI fiction workspace, primarily designed for Chinese short fiction. Discuss an idea with the assistant, generate a chapter-based draft, read and edit it, then request changes to the whole manuscript or a selected passage. You decide which suggestions become part of your story.
 
 The project separates the writing interface, source material management, writing workflow, and validation tools. Clear module boundaries make the workflow easier to extend and inspect.
 
 > This is a preview project under active development. Start from source using the instructions below. Historical local release bundles, experiment reports, and static demos do not certify the current source version. The interface and most documentation are in Chinese; this English README does not imply full English product support.
 
-![Talewick workspace](examples/workspace.png)
+![Fictionwick workspace](examples/workspace.png)
 
 ## Latest update · 2026-11-06
 
@@ -58,6 +58,8 @@ Private manuscripts, analysis samples, historical tasks, and captured model resp
 - **Export your work**: download TXT or Markdown from the workspace.
 
 ## Quick start
+
+Fictionwick still uses the `talewick-community` repository, the `talewick-gui` directory, and the `TALEWICK_` prefix for environment variables.
 
 ### 1. Prepare your environment
 

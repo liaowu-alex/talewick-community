@@ -1,16 +1,16 @@
-# Talewick
+# Fictionwick
 
 **从一个故事想法，到可以继续打磨的小说。**
 
-[项目主页](../README.md) · 中文 · [English](../README.en.md)
+[fictionwick.com](https://fictionwick.com) · [项目主页](../README.md) · 中文 · [English](../README.en.md) · [Discord 交流群](https://discord.gg/ce2GZhk2EH)
 
-Talewick 是一个在本机运行的 AI 小说创作工作台，主要面向中文短篇创作。你可以和助手讨论故事、生成分章初稿、阅读与编辑正文，再针对整篇或选中段落提出修改，决定哪些建议进入最终稿件。
+Fictionwick 是一个在本机运行的 AI 小说创作工作台，主要面向中文短篇创作。你可以和助手讨论故事、生成分章初稿、阅读与编辑正文，再针对整篇或选中段落提出修改，决定哪些建议进入最终稿件。
 
 项目将创作界面、资料管理、写作流程和验证工具分开维护，保留清晰的模块接口，方便作者使用、开发者扩展和研究者检查流程。
 
 > 当前为持续开发中的预览项目。推荐从源码启动；本地历史发布包、实验报告和静态演示不代表当前源码的发布验收。界面和主要说明以中文为主，英文 README 不表示产品已完成英文适配。
 
-![Talewick 创作工作台](workspace.png)
+![Fictionwick 创作工作台](workspace.png)
 
 ## 最近更新 · 2026-11-06
 
@@ -58,6 +58,8 @@ Talewick 是一个在本机运行的 AI 小说创作工作台，主要面向中�
 - **导出作品**：在工作台中导出 TXT 或 Markdown。
 
 ## 快速开始
+
+Fictionwick 沿用原仓库名 `talewick-community`、目录名 `talewick-gui` 和环境变量前缀 `TALEWICK_`。
 
 ### 1. 准备环境
 
