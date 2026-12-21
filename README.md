@@ -4,7 +4,7 @@ A local AI writing workspace for **Chinese short fiction**. Try a different endi
 
 [fictionwick.com](https://fictionwick.com) · [Quick start](#quick-start) · [Full guide](README.en.md) · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH) · [Report an issue](https://github.com/liaowu-alex/talewick-community/issues)
 
-![Fictionwick illustrates how a draft changes as the writer reviews a suggested revision.](./examples/overview.svg)
+[![Fictionwick illustrates how a draft changes as the writer reviews a suggested revision.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@66b89030a56a1691e322948fd7e8e190318ff4cb/examples/overview.svg)](./examples/overview.svg)
 
 **Developer preview.** The interface is in Chinese. [See the workspace](examples/workspace.png) or [read six stories](examples/README.md) created with Fictionwick.
 
