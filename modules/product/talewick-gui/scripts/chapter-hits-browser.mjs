@@ -22,12 +22,16 @@ const source = {id: 'source', label: '恢复片段合成来源', title: '历史�
   chapter('c', '上下文章', '上下文甲。\n历史丁。'),
   chapter('missing', '已移出当前的章', 'HISTORICAL_MISSING_MUST_NOT_RETURN'),
 ]};
+// An actual over-limit chapter. No error injection in this full workbench path.
+const many=token=>Array.from({length:10},(_,i)=>(token+'锚').repeat(50)+'\n分段'+i+'\n').join('');
+chapters.push(chapter('too-many','超限章',many('昔')+'多'));
+source.chapters.push(chapter('too-many','超限章',many('今')));
 const otherHistory = {id: 'other-history', label: '另一历史来源', date,
   chapters: [chapters[2], {...chapters[1], title: '不同旧名', body: '另一历史A正文'}, chapters[0], source.chapters[3]]};
 // Literal oracle: restore only A occurrence 2; A occurrence 4 and all other chapters stay current.
 const expected = [chapters[0],
   {...chapters[1], body: '一号甲位置。\r\n二号丁位置。\r\n三号甲位置。\r\n四号甲位置。\r\n五号甲位置。\r\n续写保留  e\u0301 🌙'},
-  chapters[2], chapters[3]];
+  chapters[2], chapters[3], chapters[4]];
 const task = {id: 'old-task', projectId: 'synthetic-fragments', requestId: 'old-request', baseRevision: 'old-revision', kind: 'create', status: 'completed', engine: 'fixed', createdAt: date, updatedAt: date,
   result: {title: source.title, chapters: source.chapters, review: {summary: 'PRIVATE_REVIEW_SENTINEL', issues: [], limitations: []}}};
 const local = {id: task.projectId, title: '当前作品自己的书名', updatedAt: date, phase: 'done', status: 'ready', docOpen: true, docMode: 'read', selectedChapter: 3,
@@ -82,7 +86,68 @@ async function exercise(page) {
   await scan.getByRole('button',{name:'清除核对',exact:true}).click();
   assert.match(await scan.getByRole('status').textContent(),/尚未核对/);
   assert.equal(await comparison.getByRole('button',{name:'定位当前稿首处改动',exact:true}).count(),0);
-  await unchanged();await runScan();
+  // Pause before the first batch. Prioritizing the second of three matches must
+  // leave two gaps, then normal continuation must fill just those gaps.
+  await unchanged();
+  const control = name => scan.getByRole('button',{name,exact:true});
+  await query.fill('昔');
+  await control('核对各章改动').click();
+  await control('定位首个失败章节').click();
+  const failed=rows.getByRole('region',{name:'本章核对结果',exact:true});
+  await failed.getByText(/核对失败.*500 处/).waitFor();
+  assert.equal(await rows.count(),1);
+  assert.ok(await control('重试全部失败章节').isDisabled());
+  const repeat=failed.getByRole('button',{name:'重试本章',exact:true});
+  await capture(repeat,'failed');
+  await repeat.click();
+  await failed.getByText(/已核对 2 次/).waitFor();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='本章核对结果');
+  assert.match(await failed.textContent(),/重试后仍失败/);
+  assert.equal(await failed.getByRole('button',{name:/定位.*首处改动/}).count(),0);
+  await unchanged();
+  await query.fill('甲');
+  assert.equal(await failed.count(),0);
+  const press = locator => locator.evaluate(el => el.click());
+  const pending = control('只看未核对章节');
+  const clockStart = Date.now();
+  await page.clock.install({time:new Date(clockStart)});
+  await page.clock.pauseAt(new Date(clockStart+1000));
+  await press(control('核对各章改动'));
+  await press(control('暂停核对'));
+  await page.clock.resume();
+  await control('定位首个未核对章节').click();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.includes('当前稿件第 1 章'));
+  assert.equal(await rows.count(),3);
+  assert.equal(await control('继续核对').isDisabled(),true);
+  await comparison.getByRole('button',{name:'下一项差异',exact:true}).click();
+  const second = rows.nth(1);
+  const secondHeading = second.locator('h4.font-story');
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')?.includes('当前稿件第 2 章'));
+  assert.ok(await secondHeading.evaluate(el=>el===document.activeElement));
+  const selectedResult=second.getByRole('region',{name:'本章核对结果',exact:true});
+  const prioritize=selectedResult.getByRole('button',{name:'优先核对本章',exact:true});
+  await capture(prioritize,'pending');
+  await prioritize.click();
+  await selectedResult.getByText('本章已优先核对。').waitFor();
+  await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='本章核对结果');
+  assert.ok(await selectedResult.evaluate(el=>document.activeElement===el));
+  assert.equal(await comparison.getByRole('button',{name:'优先核对本章',exact:true}).count(),2);
+  assert.match(await scan.getByRole('status').textContent(),/已核对 1 \/ 3 章.*未核对 2 章/);
+  await selectedResult.getByRole('button',{name:'返回跨章核对',exact:true}).click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='跨章核对');
+  assert.equal(await scan.getByRole('heading',{name:'跨章核对'}).evaluate(el=>{
+    const r=el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+  }),true);
+  await pending.click();
+  assert.equal(await rows.count(),2);
+  assert.equal(await rows.filter({hasText:'当前稿件第 2 章'}).count(),0);
+  await control('显示全部匹配章节').click();
+  await control('继续核对').click();
+  await scan.getByText(/核对结束/).waitFor();
+  assert.match(await scan.getByRole('status').textContent(),/已核对 3 \/ 3 章.*涉及改动 2 章.*仅上下文 1 章/);
+  assert.doesNotMatch(await selectedResult.textContent(),/含重试/);
+  await unchanged();
   await scan.getByRole('button',{name:'只看命中改动的章节',exact:true}).click();
   assert.equal(await rows.count(),2);assert.equal(await contextRow.count(),0);
   await comparison.getByRole('button',{name:/选择差异章节$/}).click();

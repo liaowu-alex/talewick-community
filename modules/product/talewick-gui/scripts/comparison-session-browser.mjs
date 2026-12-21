@@ -242,16 +242,45 @@ try {
     await press(btn('显示全部匹配章节'));
     assert.equal(await scan.textContent(),progress);
   }
+  // Only one chapter is over the limit. A retry must not consume a pending slot
+  // or turn the permanent error into a zero-match result.
+  const failures = btn('只看失败章节');
+  await press(btn('定位首个失败章节'));
+  await page.clock.runFor(30);
+  assert.equal(await changes.count(),1);
+  assert.equal(await changes.locator('h4').evaluate(el=>el===document.activeElement),true);
+  const retry = btn('重试本章');
+  await press(retry);
+  await page.clock.runFor(40);
+  assert.equal(await changes.count(),26);
+  assert.match(await row.first().textContent(),/500000.*重试后仍失败.*已核对 2 次/);
+  assert.equal(await row.filter({hasText:'含重试'}).count(),1);
+  const counts = text => text.match(/已核对 \d+ \/ 26 章.*未核对 \d+ 章/)[0];
+  assert.equal(counts(await scan.textContent()),counts(progress));
+  const bulk = btn('重试全部失败章节');
+  await press(bulk);
+  await press(btn('停止重试'));
+  await page.clock.runFor(100);
+  assert.match(await scan.textContent(),/重试已停止/);
+  assert.match(await row.first().textContent(),/已核对 2 次/);
   await press(btn('继续核对'));
   await page.clock.resume();
   await scan.getByText(/核对结束/).waitFor();
   assert.match(await scan.textContent(),/涉及改动 25 章.*失败 1 章/);
+  assert.match(await row.first().textContent(),/已核对 2 次/);
+  await failures.click();
+  assert.equal(await changes.count(),1);
   await only.click();
   assert.equal(await changes.count(),25);
   assert.equal(await row.filter({hasText:'核对失败'}).count(),0);
   await btn('无内容变化重渲染').click();
   assert.equal(await changes.count(),25);
-  await btn('清除核对').click();
+  await failures.click();
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:30Z'));
+  await press(retry);
+  await press(btn('清除核对'));
+  await page.clock.runFor(100);
+  await page.clock.resume();
   assert.equal(await changes.count(),26);
   assert.equal(await row.count(),0);
   await start.click();

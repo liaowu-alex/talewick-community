@@ -6,6 +6,7 @@ import {buildComparisonOverview, filterComparisonEntries, type ChangeFilter, typ
 import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
 import {ChapterHitScan} from '@/features/ChapterHitScan';
+import {scanEntries, type ScanView} from '@/model/scan-queue';
 import {useChapterScan} from '@/features/useChapterScan';
 import {ComparisonFind, ComparisonExcerpt} from '@/features/ComparisonFind';
 import {findComparisonHits, toFragmentQuery, type ComparisonQuery} from '@/model/comparison-find';
@@ -110,7 +111,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const [filter, setFilter] = useState<ChangeFilter>('all');
   const [query, setQuery] = useState('');
   const [bodyQuery, setBodyQuery] = useState<ComparisonQuery>(emptyBodyQuery);
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [selectedId, setSelectedId] = useState<string>();
   const [contentRevision, setContentRevision] = useState(0);
   const candidates = useMemo(() => filterComparisonEntries(entries, filter, query), [entries, filter, query]);
   const search = useMemo(() => findComparisonHits(candidates, bodyQuery), [candidates, bodyQuery]);
@@ -119,6 +120,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const canScan = Boolean(onRestoreFragments && bodyQuery.text && search.ok && matches.length);
   const scan = useChapterScan(matches, bodyQuery, canScan);
   const visibleEntries = scan.visible;
+  const selectedIndex = Math.max(0, visibleEntries.findIndex(entry => entry.id === selectedId));
+  const scanHeading = useRef<HTMLHeadingElement | null>(null);
+  const resultNodes = useRef(new Map<string, HTMLElement>());
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const toolbar = useRef<HTMLDivElement | null>(null);
   const filterInput = useRef<HTMLInputElement | null>(null);
@@ -126,19 +130,35 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
 
   useEffect(() => () => { focusRequest.current++; }, []);
 
-  function changeScanView(clear: boolean) {
+  function changeScanView(view: ScanView, clear = false) {
     const selected = visibleEntries[selectedIndex];
-    const next = clear || scan.only ? matches : matches.filter(entry => scan.byId.get(entry.id)?.status === 'matched');
+    const next = scanEntries(matches, scan.byId, view);
     focusRequest.current++;
-    setSelectedIndex(Math.max(0, next.indexOf(selected)));
+    setSelectedId(next.includes(selected) ? selected.id : next[0]?.id);
     if (clear) scan.clear();
-    else scan.toggle();
+    else scan.show(view);
+  }
+
+  useEffect(() => {
+    const id = scan.completedId;
+    if (id) {
+      setSelectedId(id);
+      focusTarget(() => resultNodes.current.get(id), true);
+    }
+  }, [scan.completedId]);
+
+  function locateFirstChapter(view: 'error' | 'pending') {
+    const first = scanEntries(matches, scan.byId, view)[0];
+    if (!first || scan.running) return;
+    scan.show(view);
+    setSelectedId(first.id);
+    focusTarget(() => headings.current[0], true);
   }
 
   function resetNavigation() {
     scan.clear();
     focusRequest.current++;
-    setSelectedIndex(0);
+    setSelectedId(undefined);
     setContentRevision(value => value + 1);
   }
 
@@ -161,7 +181,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
 
   function locate(index: number) {
     if (!Number.isInteger(index) || index < 0 || index >= visibleEntries.length) return;
-    setSelectedIndex(index);
+    setSelectedId(visibleEntries[index].id);
     focusTarget(() => headings.current[index], true);
   }
 
@@ -214,9 +234,10 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           {matches.length} 章命中。报告仍导出完整对比。
           {onRestoreFragments && '恢复本章片段会沿用查找文字和范围，只列与改动相交的差异。'}
         </p>}
-        {canScan && <ChapterHitScan total={matches.length} results={scan.results} running={scan.running}
-          only={scan.only} onStart={scan.start} onPause={scan.pause}
-          onClear={() => changeScanView(true)} onToggle={() => changeScanView(false)}/>}
+        {canScan && <ChapterHitScan headingRef={scanHeading} total={matches.length} results={scan.results} running={scan.running}
+          started={scan.started} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
+          view={scan.view} onLocate={locateFirstChapter} onView={view => changeScanView(view)} onRetry={scan.retry}
+          onStart={scan.start} onPause={scan.pause} onClear={() => changeScanView('all', true)}/>}
         <Select aria-label="选择差异章节" selectedKey={visibleEntries.length ? String(selectedIndex) : null}
           isDisabled={visibleEntries.length === 0} placeholder="暂无匹配差异" popoverIsNonModal={false} triggerClassName="w-full"
           onSelectionChange={key => {
@@ -224,7 +245,7 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
             const index = Number(key);
             if (!Number.isInteger(index) || index < 0 || index >= visibleEntries.length) return;
             focusRequest.current++;
-            setSelectedIndex(index);
+            setSelectedId(visibleEntries[index].id);
           }}>
           {visibleEntries.map((entry, index) => {
             const label = `${index + 1}. ${entryLabel(entry, beforeLabel, afterLabel)}`;
@@ -289,8 +310,10 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           {before && after && moved && <p className="text-body-2-medium">{beforeIndex === afterIndex
             ? `两个版本中均为第 ${afterIndex + 1} 章，与其他章节的相对顺序已变。`
             : <>章节移动：{beforeLabel}第 {beforeIndex + 1} 章 → {afterLabel}第 {afterIndex + 1} 章</>}</p>}
-          {canScan && (scan.running || scan.results.length > 0) &&
-            <section aria-label="本章核对结果" className="flex min-w-0 flex-col gap-2 rounded-xl bg-background-secondary-default p-3">
+          {canScan && scan.started &&
+            <section aria-label="本章核对结果" tabIndex={-1}
+              ref={el => {if (el) resultNodes.current.set(id, el); else resultNodes.current.delete(id);}}
+              className="flex min-w-0 flex-col gap-2 rounded-xl bg-background-secondary-default p-3 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
               {!result ? <p className="text-body-2-regular">本章未核对</p>
                 : 'reason' in result
                   ? <p className="wrap-anywhere text-body-2-regular">{result.status === 'error' ? '核对失败' : '不适用'} · {result.reason}</p>
@@ -309,6 +332,17 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
                       </div>;
                     })}
                   </>}
+              {scan.completedId === id && <p className="text-body-2-medium">{scan.notice}</p>}
+              {(scan.attempts.get(id) ?? 0) > 1 &&
+                <p className="text-caption-1-regular text-text-secondary">本章已核对 {scan.attempts.get(id)} 次（含重试）</p>}
+              {(!result || result.status === 'error') &&
+                <Button type="button" variant="secondary" size="small" className="self-start scroll-mt-24"
+                  disabled={scan.running} onClick={() => scan.target(id)}>
+                  {result ? '重试本章' : '优先核对本章'}
+                </Button>}
+              {(!result || result.status === 'error' || scan.completedId === id) &&
+                <Button type="button" variant="ghost" size="small" className="self-start scroll-mt-24"
+                  onClick={() => focusTarget(() => scanHeading.current, false)}>返回跨章核对</Button>}
             </section>}
           {before && hits?.before && <ComparisonExcerpt body={before.body} query={bodyQuery.text}
             side="before" label={beforeLabel} matches={hits.before} onLocate={locateOccurrence('saved')} loadChanged={changedLoader('saved')}/>}
