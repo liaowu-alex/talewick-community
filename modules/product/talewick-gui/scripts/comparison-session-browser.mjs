@@ -155,6 +155,7 @@ try {
   const scan = page.getByRole('region',{name:'跨章核对',exact:true});
   const row = changes.getByRole('region',{name:'本章核对结果',exact:true});
   const btn = name => page.getByRole('button',{name,exact:true});
+  const todo = page.getByRole('region',{name:'待处理章节清单',exact:true});
   const start = btn('核对各章改动');
   const only = btn('只看命中改动的章节');
   await start.click();
@@ -167,6 +168,7 @@ try {
   assert.equal(await reset.count(),0);
   assert.equal(await renamedFilter.count(),0);
   assert.equal(await scan.count(),0);
+  assert.equal(await todo.count(),0);
   assert.equal(await row.count(),0);
   await page.getByRole('button',{name:'恢复权限',exact:true}).click();
   await renamedFilter.waitFor();
@@ -249,6 +251,22 @@ try {
   await page.clock.runFor(30);
   assert.equal(await changes.count(),1);
   assert.equal(await changes.locator('h4').evaluate(el=>el===document.activeElement),true);
+  // A pending item outside the failed-only chapter view can be opened without changing the query.
+  await press(btn('仅列未核对'));
+  const pendingRow = row.filter({hasText:'本章未核对'});
+  await press(todo.getByRole('button',{name:'定位本章',exact:true}).first());
+  await page.clock.runFor(35);
+  assert.equal(await changes.count(),26);
+  assert.ok(await pendingRow.first().evaluate(el=>el===document.activeElement));
+  assert.ok(await pendingRow.first().getByRole('button',{name:'上一处待处理'}).isDisabled());
+  await press(btn('全部待处理'));
+  await press(pendingRow.first().getByRole('button',{name:'上一处待处理'}));
+  await page.clock.runFor(35);
+  assert.ok(await row.first().evaluate(el=>el===document.activeElement));
+  assert.equal(await body.inputValue(),'旧');
+  assert.equal(await scan.textContent(),progress);
+  await press(btn('定位首个失败章节'));
+  await page.clock.runFor(35);
   const retry = btn('重试本章');
   await press(retry);
   await page.clock.runFor(40);
@@ -292,6 +310,7 @@ try {
   await scan.getByText(/核对结束/).waitFor();
   await btn('同身份替换正文').click();
   assert.equal(await scan.count(),0);
+  assert.equal(await todo.count(),0);
   assert.equal(await row.count(),0);
   assert.equal(await calls.textContent(), '["c"]');
   assert.deepEqual(requests, [], 'isolated lifecycle fixture makes no network requests');

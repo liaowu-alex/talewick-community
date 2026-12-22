@@ -5,6 +5,10 @@ import {Select, SelectItem} from '@/components/base/select/select';
 import {buildComparisonOverview, filterComparisonEntries, type ChangeFilter, type ComparisonEntry} from '@/model/comparison-overview';
 import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
+import {ScanList, listPageSize} from '@/features/ScanList';
+import {downloadText} from '@/features/shared';
+import {buildScanList, type ListKind} from '@/model/scan-list';
+import {listLabels, scanListText} from '@/model/scan-list-text';
 import {ChapterHitScan} from '@/features/ChapterHitScan';
 import {scanEntries, type ScanView} from '@/model/scan-queue';
 import {useChapterScan} from '@/features/useChapterScan';
@@ -119,6 +123,24 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     ? candidates.filter(entry => search.hits.has(entry.id)) : [], [candidates, search]);
   const canScan = Boolean(onRestoreFragments && bodyQuery.text && search.ok && matches.length);
   const scan = useChapterScan(matches, bodyQuery, canScan);
+  const [listKind, setListKind] = useState<ListKind>('all');
+  const [listPage, setListPage] = useState(0);
+  const [downloadError, setDownloadError] = useState(false);
+  const listHeading = useRef<HTMLHeadingElement | null>(null);
+  const showList = canScan && scan.started && !scan.running;
+  const list = useMemo(() => showList
+    ? buildScanList(matches, scan.byId, scan.attempts, listKind) : undefined,
+  [showList, matches, scan.byId, scan.attempts, listKind]);
+  const lastPage = Math.max(0, Math.ceil((list?.items.length ?? 0) / listPageSize) - 1);
+  useEffect(() => {
+    if (!scan.started) {
+      setListKind('all');
+      setListPage(0);
+    } else if (showList) {
+      setListPage(page => Math.min(page, lastPage));
+    }
+    setDownloadError(false);
+  }, [scan.started, showList, lastPage, listKind]);
   const visibleEntries = scan.visible;
   const selectedIndex = Math.max(0, visibleEntries.findIndex(entry => entry.id === selectedId));
   const scanHeading = useRef<HTMLHeadingElement | null>(null);
@@ -153,6 +175,32 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     scan.show(view);
     setSelectedId(first.id);
     focusTarget(() => headings.current[0], true);
+  }
+
+  function openListItem(id?: string) {
+    if (!id || !list) return;
+    const index = list.items.findIndex(item => item.id === id);
+    if (index < 0) return;
+    setListPage(Math.floor(index / listPageSize));
+    if (scan.view !== 'all') scan.show('all');
+    setSelectedId(id);
+    focusTarget(() => resultNodes.current.get(id), true);
+  }
+
+  function returnToList(page: number) {
+    setListPage(page);
+    focusTarget(() => listHeading.current, false);
+  }
+
+  function downloadList() {
+    if (!list?.items.length) return;
+    try {
+      const text = scanListText(list.items, listKind, beforeLabel, afterLabel);
+      if (text) downloadText('待处理章节清单.txt', text);
+      setDownloadError(!text);
+    } catch {
+      setDownloadError(true);
+    }
   }
 
   function resetNavigation() {
@@ -238,6 +286,10 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           started={scan.started} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
           view={scan.view} onLocate={locateFirstChapter} onView={view => changeScanView(view)} onRetry={scan.retry}
           onStart={scan.start} onPause={scan.pause} onClear={() => changeScanView('all', true)}/>}
+        {list && <ScanList headingRef={listHeading} items={list.items} kind={listKind}
+            page={Math.min(listPage, lastPage)} onPage={returnToList}
+            onKind={kind => {setListKind(kind); returnToList(0);}}
+            onLocate={openListItem} onDownload={downloadList} downloadError={downloadError}/>}
         <Select aria-label="选择差异章节" selectedKey={visibleEntries.length ? String(selectedIndex) : null}
           isDisabled={visibleEntries.length === 0} placeholder="暂无匹配差异" popoverIsNonModal={false} triggerClassName="w-full"
           onSelectionChange={key => {
@@ -296,6 +348,8 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
               }
             } : undefined;
         const result = scan.byId.get(id);
+        const links = list?.neighbors.get(id);
+        const attempts = scan.attempts.get(id) ?? 0;
         const hits = search.ok ? search.hits.get(id) : undefined;
         const title = (after ?? before)?.title || '未命名章节';
         return <section key={id} className="tw-manuscript-history-change flex min-w-0 flex-col gap-3">
@@ -333,13 +387,23 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
                     })}
                   </>}
               {scan.completedId === id && <p className="text-body-2-medium">{scan.notice}</p>}
-              {(scan.attempts.get(id) ?? 0) > 1 &&
-                <p className="text-caption-1-regular text-text-secondary">本章已核对 {scan.attempts.get(id)} 次（含重试）</p>}
+              {(attempts > 1 || (attempts === 1 && scan.completedId === id)) &&
+                <p className="text-caption-1-regular text-text-secondary">本章已核对 {attempts} 次{attempts > 1 && '（含重试）'}</p>}
               {(!result || result.status === 'error') &&
                 <Button type="button" variant="secondary" size="small" className="self-start scroll-mt-24"
                   disabled={scan.running} onClick={() => scan.target(id)}>
                   {result ? '重试本章' : '优先核对本章'}
                 </Button>}
+              {list && scan.view === 'all' && (list.items.length > 0 || scan.completedId === id || listKind !== 'all') &&
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-caption-1-regular text-text-secondary">{listLabels[listKind]} · {list.items.length} 章</span>
+                  <Button type="button" variant="secondary" size="small" disabled={!links?.prev}
+                    onClick={() => openListItem(links?.prev)}>上一处待处理</Button>
+                  <Button type="button" variant="secondary" size="small" disabled={!links?.next}
+                    onClick={() => openListItem(links?.next)}>下一处待处理</Button>
+                  <Button type="button" variant="ghost" size="small"
+                    onClick={() => returnToList(Math.min(listPage, lastPage))}>返回待处理清单</Button>
+                </div>}
               {(!result || result.status === 'error' || scan.completedId === id) &&
                 <Button type="button" variant="ghost" size="small" className="self-start scroll-mt-24"
                   onClick={() => focusTarget(() => scanHeading.current, false)}>返回跨章核对</Button>}

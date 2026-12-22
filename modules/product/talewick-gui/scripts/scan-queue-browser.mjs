@@ -94,6 +94,13 @@ try{
     assert.equal(initial.find(call=>call.id==='recover').actual.status,'matched','temporary failure wraps the real scanner');
     assert.equal(initial.find(call=>call.id==='context').actual.status,'context');
     const steadyText=await result('steady').textContent(),contextText=await result('context').textContent();
+    // The shared navigation count changes on recovery, even on unaffected chapters.
+    const checkUnchangedChapters=async()=>{
+      for(const [id,initialText] of [['steady',steadyText],['context',contextText]]){
+        assert.match(initialText,/全部待处理 · 2 章/);
+        assert.equal(await result(id).textContent(),initialText.replace('全部待处理 · 2 章','全部待处理 · 1 章'));
+      }
+    };
     await btn('只看失败章节').click();
     assert.deepEqual((await rows.locator('h4.font-story').allTextContents()).sort(),['章节 recover','章节 stuck']);
     await result('recover').getByRole('button',{name:'重试本章',exact:true}).click();await waitCalls(5);
@@ -101,7 +108,7 @@ try{
     assert.deepEqual(await counts(),{steady:1,recover:2,stuck:1,context:1});await summary(2,1,1);
     assert.match(await result('recover').textContent(),/本章重试成功/);
     assert.match(await result('recover').textContent(),/本章已核对 2 次/);
-    assert.equal(await result('steady').textContent(),steadyText);assert.equal(await result('context').textContent(),contextText);
+    await checkUnchangedChapters();
     // Focus belongs to the original chapter's result, never an adjacent same-status row.
     const focusIn=id=>result(id).evaluate(el=>el===document.activeElement||el.contains(document.activeElement));
     for(let i=0;i<25&&!await focusIn('recover');i++)await page.waitForTimeout(50);
@@ -125,7 +132,7 @@ try{
     assert.deepEqual(await counts(),{steady:1,recover:2,stuck:3,context:1});await summary(2,1,1);
     assert.match(await result('stuck').textContent(),/本章已核对 3 次/);
     assert.match(await scan.getByRole('status').textContent(),/已处理 1 \/ 1 章，核对成功 0 章，仍失败 1 章/);
-    assert.equal(await result('steady').textContent(),steadyText);assert.equal(await result('context').textContent(),contextText);
+    await checkUnchangedChapters();
     assert.equal((await restored()).length,1,'retry never invokes restoration');
     assert.equal(await page.evaluate(()=>window.__readScanFixture()),await page.evaluate(()=>window.__scanFixture),'real component never mutates the supplied manuscript');
     const fixture=await page.evaluate(()=>JSON.parse(window.__readScanFixture()));
