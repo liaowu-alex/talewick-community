@@ -1,24 +1,36 @@
-# Fictionwick
+# Fictionwick 中文短篇创作
 
-![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
+[![English](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/lang-en.svg)](../README.md#fictionwick "Switch to English") [![简体中文](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/lang-zh-active.svg)](#fictionwick-中文短篇创作 "简体中文") &nbsp; ![Node.js 22.13+ · Python 3.10+ · 许可 AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/badges.zh-CN.svg)
 
 在本机写中文短篇小说。选中一段，让 AI 试写另一种版本，再逐句决定哪些修改留在稿子里。
 
-[fictionwick.com](https://fictionwick.com) · [项目主页](../README.md) · [快速开始](#快速开始) · [English](../README.en.md) · [Discord 交流群](https://discord.gg/ce2GZhk2EH)
+[fictionwick.com](https://fictionwick.com) · [快速开始](#快速开始) · [Discord 交流群](https://discord.gg/ce2GZhk2EH) · [反馈问题](https://github.com/liaowu-alex/talewick-community/issues)
 
-![《雨停之前》样稿的原句、对比、修改稿和采纳选项](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
+![《雨停之前》样稿的原句、对比、修改稿和采纳选项](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/demo.zh-CN.gif)
 
-[演示视频 · 8 秒 MP4](https://github.com/liaowu-alex/talewick-community/blob/e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.mp4) · [视频和截图 ZIP](https://github.com/liaowu-alex/talewick-community/archive/e3f615b2404f3501b3b30c5ed431096abe7729a2.zip)
+[演示视频 · 8 秒 MP4](https://github.com/liaowu-alex/talewick-community/blob/aaaffae553370d6f031e9f66e384a90165c0519d/demo.zh-CN.mp4) · [视频和截图 ZIP](https://github.com/liaowu-alex/talewick-community/archive/aaaffae553370d6f031e9f66e384a90165c0519d.zip)
 
 原稿写的是「她把钥匙攥紧，指节渐渐发白。」建议稿改成「她把钥匙攥紧，又缓缓松开。」同一把钥匙，两个动作，人物的心境也变了。
 
 ## 文稿审阅
 
-![《雨停之前》第一章，红色删除线标出原句，绿色标出建议替换的句子。](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/workspace.jpg)
+![《雨停之前》第一章，红色删除线标出原句，绿色标出建议替换的句子。](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/workspace.zh-CN.jpg)
 
 演示使用内置样稿的界面截图。红色是原句，绿色是建议。你可以保留原文、采纳修改，也可以打开版本记录。
 
 > 当前为开发预览版，主要界面为中文。请从源码启动。示例展示审阅操作，未调用在线模型。
+
+## 试着改写一段
+
+先给助手一个故事开头。
+
+> 写一篇中文短篇小说。退休前的最后一天，一名邮递员收到了一封寄给自己的信。邮戳是三十年前的，笔迹是他女儿的。
+
+等初稿写好，选中他拆信的那一段，再试试这条要求。
+
+> 删掉直接描写心情的那句话。让读者从他拿着信的动作里看出他的心情。
+
+对照原稿和修改稿，逐句决定是否采纳。生成期间如果你改动了原文，Fictionwick 会单独保存建议。你可以恢复之前的版本，也可以将小说导出为 TXT 或 Markdown。
 
 ## 最近更新 · 2026-11-06
 

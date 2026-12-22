@@ -1,10 +1,10 @@
 # Fictionwick
 
-![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
+[![English](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/lang-en-active.svg)](#fictionwick "English") [![简体中文](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/lang-zh.svg)](examples/README.zh-CN.md#fictionwick-中文短篇创作 "切换到简体中文") &nbsp; ![Node.js 22.13+ · Python 3.10+ · License AGPL-3.0-only](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/badges.svg)
 
 A local workspace for writing **Chinese short fiction**. Select a passage, ask AI for a different take and decide which lines belong in your story.
 
-[fictionwick.com](https://fictionwick.com) · [Quick start](#quick-start) · [Full guide](README.en.md) · [Chinese guide](examples/README.zh-CN.md) · [Join Discord](https://discord.gg/ce2GZhk2EH) · [Report an issue](https://github.com/liaowu-alex/talewick-community/issues)
+[fictionwick.com](https://fictionwick.com) · [Quick start](#quick-start) · [Full guide](README.en.md) · [Join Discord](https://discord.gg/ce2GZhk2EH) · [Report an issue](https://github.com/liaowu-alex/talewick-community/issues)
 
 ![Reviewing a line in a Chinese short story. Switch between the original, a comparison and the revision before deciding whether to accept it.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
 
