@@ -33,7 +33,7 @@ const bundled = await build({
         <button onClick={() => setMany(true)}>加入多章</button>
         <button onClick={() => setRenders(x=>x+1)}>无内容变化重渲染</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'替换后的新开头'+longText}:x))}>同身份替换正文</button>
-        <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,title:"同身份新章名"}:x))}>同身份替换章名</button>
+        <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,title:x.title==="同身份新章名"?"再次更名":"同身份新章名"}:x))}>同身份替换章名</button>
         <button onClick={() => setLabel('替换来源标签')}>替换来源标签</button>
         <button onClick={() => setAfter(items=>items.map((x,i)=>i===0?{...x,body:'大'.repeat(500001)}:x))}>超限正文</button>
         <button onClick={() => setRestorable(true)}>恢复权限</button>
@@ -232,6 +232,19 @@ try {
   await btn('暂停核对').waitFor();
   await page.clock.runFor(20);
   await press(btn('暂停核对'));
+  // A preview never authorizes a later selection. Check state changes while
+  // the browser clock is paused so no batch can race the assertions.
+  const batchPreview = todo.getByRole('region',{name:'已选核对预览'});
+  await press(btn('全选本页'));
+  await press(btn('预览已选核对'));
+  assert.equal(await batchPreview.count(),1);
+  await press(btn('仅列未核对'));
+  assert.equal(await batchPreview.count(),0);
+  await press(btn('全部待处理'));
+  await press(btn('预览已选核对'));
+  await press(btn('取消本页'));
+  assert.equal(await batchPreview.count(),0);
+  assert.ok(await btn('预览已选核对').isDisabled());
   const progress = await scan.textContent();
   assert.match(progress,/核对已暂停/);
   await page.clock.runFor(400);
@@ -298,9 +311,30 @@ try {
   await press(retry);
   await press(btn('清除核对'));
   await page.clock.runFor(100);
-  await page.clock.resume();
   assert.equal(await changes.count(),26);
   assert.equal(await row.count(),0);
+  const prepareBatch = async()=>{
+    await press(start);await press(btn('暂停核对'));
+    assert.equal(await todo.getByRole('checkbox',{checked:true}).count(),0);
+    await press(btn('全选筛选结果'));await press(btn('预览已选核对'));
+    assert.equal(await batchPreview.count(),1);
+  };
+  for (const interrupt of ['清除核对','撤去恢复权限']) {
+    await prepareBatch();
+    await press(btn('确认核对已选'));
+    await press(btn(interrupt));
+    await page.clock.runFor(400);
+    assert.equal(await todo.count(),0);
+    assert.equal(await row.count(),0);
+    if(interrupt==='撤去恢复权限')await press(btn('恢复权限'));
+  }
+  await prepareBatch();
+  await press(btn('同身份替换章名'));
+  await page.clock.runFor(400);
+  assert.equal(await batchPreview.count(),0);
+  assert.equal(await row.count(),0);
+  await page.clock.resume();
+  await body.fill('旧');
   await start.click();
   await query.fill('合成测试');
   await page.waitForTimeout(200);

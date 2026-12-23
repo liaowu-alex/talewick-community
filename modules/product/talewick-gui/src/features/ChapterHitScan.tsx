@@ -12,6 +12,9 @@ type ChapterHitScanProps = {
   started: boolean;
   retrying: boolean;
   targeting: boolean;
+  batching: boolean;
+  hasSelection: boolean;
+  onSelection: () => void;
   notice: string;
   onStart: () => void;
   onPause: () => void;
@@ -21,7 +24,7 @@ type ChapterHitScanProps = {
   onLocate: (view: 'error' | 'pending') => void;
 };
 
-export function ChapterHitScan({headingRef, total, results, running, view, started, retrying, targeting, notice,
+export function ChapterHitScan({headingRef, total, results, running, view, started, retrying, targeting, batching, notice, hasSelection, onSelection,
   onStart, onPause, onClear, onView, onRetry, onLocate}: ChapterHitScanProps) {
   const counts = {matched: 0, context: 0, ineligible: 0, error: 0};
   for (const result of results) counts[result.status]++;
@@ -29,7 +32,7 @@ export function ChapterHitScan({headingRef, total, results, running, view, start
   const canStart = !running && view === 'all' && remaining > 0;
   const canRetry = !running && view === 'all' && counts.error > 0;
   const canClear = running || started || results.length > 0 || view !== 'all' || Boolean(notice);
-  const status = running ? targeting ? '正在核对本章' : retrying ? '正在重试失败章节' : '正在核对'
+  const status = running ? batching ? '正在核对已选章节' : targeting ? '正在核对本章' : retrying ? '正在重试失败章节' : '正在核对'
     : !started ? '尚未核对' : remaining === 0 ? '核对结束' : '核对已暂停';
   function changeView(next: ScanView, available: boolean) {
     if (!running && available) onView(next);
@@ -44,9 +47,14 @@ export function ChapterHitScan({headingRef, total, results, running, view, start
       <p className="wrap-anywhere">涉及改动 {counts.matched} 章 · 仅上下文 {counts.context} 章 · 不适用 {counts.ineligible} 章 · 失败 {counts.error} 章 · 未核对 {remaining} 章</p>
       {notice && <p className="wrap-anywhere">{notice}</p>}
     </div>
+    {!running && hasSelection &&
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="small" variant="primary" onClick={onSelection}>查看勾选范围</Button>
+        <p className="text-caption-1-regular text-text-secondary">只处理勾选章节请先预览。「继续核对」和「重试全部失败章节」仍按全部匹配章节执行。</p>
+      </div>}
     <div className="flex flex-wrap items-center gap-2">
       {running ? !targeting && <Button type="button" size="small" variant="secondary" onClick={onPause}>
-        {retrying ? '停止重试' : '暂停核对'}
+        {batching ? '停止已选核对' : retrying ? '停止重试' : '暂停核对'}
       </Button> : remaining > 0 || total === 0 ? <Button type="button" size="small" variant="secondary" disabled={!canStart}
         onClick={() => {if (canStart) onStart();}}>{started ? '继续核对' : '核对各章改动'}</Button> : null}
       {counts.error > 0 && !retrying && <Button type="button" size="small" variant="secondary" disabled={!canRetry}

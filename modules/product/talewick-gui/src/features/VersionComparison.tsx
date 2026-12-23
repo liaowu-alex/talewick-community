@@ -7,7 +7,7 @@ import {diffVersionText} from '@/model/version-text-diff';
 import type {Chapter, Version} from '@/model/types';
 import {ScanList, listPageSize} from '@/features/ScanList';
 import {downloadText} from '@/features/shared';
-import {buildScanList, type ListKind} from '@/model/scan-list';
+import type {ListKind} from '@/model/scan-list';
 import {listLabels, scanListText} from '@/model/scan-list-text';
 import {ChapterHitScan} from '@/features/ChapterHitScan';
 import {scanEntries, type ScanView} from '@/model/scan-queue';
@@ -122,15 +122,15 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const matches = useMemo(() => search.ok
     ? candidates.filter(entry => search.hits.has(entry.id)) : [], [candidates, search]);
   const canScan = Boolean(onRestoreFragments && bodyQuery.text && search.ok && matches.length);
-  const scan = useChapterScan(matches, bodyQuery, canScan);
   const [listKind, setListKind] = useState<ListKind>('all');
+  const scan = useChapterScan(matches, bodyQuery, canScan, listKind);
   const [listPage, setListPage] = useState(0);
   const [downloadError, setDownloadError] = useState(false);
+  const selectionButton = useRef<HTMLButtonElement | null>(null);
+  const previewHeading = useRef<HTMLHeadingElement | null>(null);
   const listHeading = useRef<HTMLHeadingElement | null>(null);
-  const showList = canScan && scan.started && !scan.running;
-  const list = useMemo(() => showList
-    ? buildScanList(matches, scan.byId, scan.attempts, listKind) : undefined,
-  [showList, matches, scan.byId, scan.attempts, listKind]);
+  const {list} = scan;
+  const showList = Boolean(list);
   const lastPage = Math.max(0, Math.ceil((list?.items.length ?? 0) / listPageSize) - 1);
   useEffect(() => {
     if (!scan.started) {
@@ -190,6 +190,12 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   function returnToList(page: number) {
     setListPage(page);
     focusTarget(() => listHeading.current, false);
+  }
+
+  function returnToSelection() {
+    if (scan.preview) focusTarget(() => previewHeading.current, false);
+    else if (scan.plan.items.length) focusTarget(() => selectionButton.current, false);
+    else returnToList(Math.min(listPage, lastPage));
   }
 
   function downloadList() {
@@ -283,12 +289,28 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           {onRestoreFragments && '恢复本章片段会沿用查找文字和范围，只列与改动相交的差异。'}
         </p>}
         {canScan && <ChapterHitScan headingRef={scanHeading} total={matches.length} results={scan.results} running={scan.running}
-          started={scan.started} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
+          hasSelection={scan.selected.size > 0} onSelection={returnToSelection}
+          started={scan.started} batching={scan.batching} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
           view={scan.view} onLocate={locateFirstChapter} onView={view => changeScanView(view)} onRetry={scan.retry}
           onStart={scan.start} onPause={scan.pause} onClear={() => changeScanView('all', true)}/>}
         {list && <ScanList headingRef={listHeading} items={list.items} kind={listKind}
             page={Math.min(listPage, lastPage)} onPage={returnToList}
-            onKind={kind => {setListKind(kind); returnToList(0);}}
+            onKind={kind => {scan.cancelPreview(); setListKind(kind); returnToList(0);}}
+            selected={scan.selected} plan={scan.plan} preview={scan.preview}
+            onSelect={scan.select} onClearSelection={scan.clearSelection}
+            previewHeadingRef={previewHeading} selectionRef={selectionButton} onReturnToSelection={returnToSelection}
+            onCancel={() => {
+              scan.cancelPreview();
+              focusTarget(() => selectionButton.current, false);
+            }}
+            onPreview={() => {
+              scan.previewBatch();
+              focusTarget(() => previewHeading.current, false);
+            }}
+            onConfirm={() => {
+              scan.confirmBatch();
+              focusTarget(() => scanHeading.current, false);
+            }}
             onLocate={openListItem} onDownload={downloadList} downloadError={downloadError}/>}
         <Select aria-label="选择差异章节" selectedKey={visibleEntries.length ? String(selectedIndex) : null}
           isDisabled={visibleEntries.length === 0} placeholder="暂无匹配差异" popoverIsNonModal={false} triggerClassName="w-full"

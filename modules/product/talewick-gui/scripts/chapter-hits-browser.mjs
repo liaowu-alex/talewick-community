@@ -14,7 +14,7 @@ const chapters = [
   chapter('b', '同名章', '先甲不改。\n后甲待改。\nB续写保留\n'),
   chapter('a', '同名章', '一号甲位置。\r\n二号甲位置。\r\n三号甲位置。\r\n四号甲位置。\r\n五号甲位置。\r\n续写保留  e\u0301 🌙'),
   chapter('c', '上下文章', '上下文甲。\n当前丙。'),
-  chapter('new', '当前新增章', 'CURRENT_ONLY_MUST_SURVIVE'),
+  chapter('new', '当前新增章', 'CURRENT_ONLY_MUST_SURVIVE。'),
 ];
 const source = {id: 'source', label: '恢复片段合成来源', title: '历史书名不覆盖', date, chapters: [
   chapter('a', '历史A章名', '一号甲位置。\r\n二号丁位置。\r\n三号甲位置。\r\n四号乙位置。\r\n五号甲位置。\r\n续写保留  e\u0301 🌙'),
@@ -24,7 +24,7 @@ const source = {id: 'source', label: '恢复片段合成来源', title: '历史�
 ]};
 // An actual over-limit chapter. No error injection in this full workbench path.
 const many=token=>Array.from({length:10},(_,i)=>(token+'锚').repeat(50)+'\n分段'+i+'\n').join('');
-chapters.push(chapter('too-many','超限章',many('昔')+'多'));
+chapters.push(chapter('too-many','超限章',many('昔')+'多。'));
 source.chapters.push(chapter('too-many','超限章',many('今')));
 const otherHistory = {id: 'other-history', label: '另一历史来源', date,
   chapters: [chapters[2], {...chapters[1], title: '不同旧名', body: '另一历史A正文'}, chapters[0], source.chapters[3]]};
@@ -126,7 +126,62 @@ async function exercise(page) {
   const pending = control('只看未核对章节');
   const clockStart = Date.now();
   await page.clock.install({time:new Date(clockStart)});
+  // First pause before any task runs. The real over-limit chapter is then
+  // prioritized, making it the only failed task among four untouched entries.
+  await query.fill('。');
+  assert.equal(await rows.count(),5);
   await page.clock.pauseAt(new Date(clockStart+1000));
+  await press(control('核对各章改动'));
+  await press(control('暂停核对'));
+  await page.clock.resume();
+  await rows.last().getByRole('button',{name:'优先核对本章'}).click();
+  await scan.getByText(/优先核对失败/).waitFor();
+  const preview=todo.getByRole('region',{name:'已选核对预览',exact:true});
+  const choose=n=>todo.getByText(`勾选第 ${n} 项`,{exact:true}).click();
+  const openPreview=async()=>{
+    await todoButton('预览已选核对').click();
+    await page.waitForFunction(()=>document.activeElement?.textContent==='已选核对预览');
+    assert.ok(await preview.getByRole('heading').evaluate(el=>{
+      const r=el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+    }));
+  };
+  await choose(5);await choose(4);await choose(2);
+  await todoButton('返回勾选操作').click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='预览已选核对');
+  await control('查看勾选范围').click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='预览已选核对');
+  await openPreview();
+  assert.match(await preview.textContent(),/将核对 3 章.*未核对 2 章.*失败 1 章/);
+  const planned=await preview.getByRole('listitem').allTextContents();
+  assert.deepEqual(planned.map(line=>Number(line.match(/目标：第 (\d+) 章/)[1])),[2,4,5]);
+  await capture(preview.getByRole('heading'),'preview');
+  await todoButton('取消预览').click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='预览已选核对');
+  await unchanged();
+  assert.match(await scan.textContent(),/已核对 1 \/ 5 章/);
+  await openPreview();
+  await todoButton('确认核对已选').click();
+  await scan.getByText(/已选核对结束.*已处理 3 \/ 3 章.*核对成功 1 章.*失败 1 章.*不适用 1 章/).waitFor();
+  assert.equal(await todo.getByRole('checkbox',{checked:true}).count(),0);
+  assert.equal(await todo.getByRole('listitem').count(),3);
+  assert.match(await rows.last().textContent(),/已核对 2 次/);
+  assert.match(await rows.first().textContent(),/本章未核对/);
+  assert.match(await rows.nth(2).textContent(),/本章未核对/);
+  await capture(scan.getByRole('status'),'batch');
+  await unchanged();
+  await choose(1);await openPreview();
+  const taskDownload=page.waitForEvent('download');
+  await todoButton('下载待处理清单').click();
+  const taskFile=await taskDownload;
+  const filePath=path.join(runsDir,'all-after-selection.txt');
+  await taskFile.saveAs(filePath);
+  assert.match(await readFile(filePath,'utf8'),/全部待处理 · 共 3 章/);
+  assert.equal(await preview.count(),1);
+  await query.fill('甲');
+  assert.equal(await preview.count(),0);
+  assert.equal(await todo.count(),0);
+  await page.clock.pauseAt(new Date(clockStart+60000));
   await press(control('核对各章改动'));
   await press(control('暂停核对'));
   await page.clock.resume();
