@@ -4,7 +4,10 @@
 
 A local workspace for writing **Chinese short fiction**. Select a passage, ask AI for a different take and decide which lines belong in your story.
 
-[fictionwick.com](https://fictionwick.com) · [Overview](README.md) · [Quick start](#quick-start) · [Join Discord](https://discord.gg/ce2GZhk2EH)
+**Product website** · [fictionwick.com](https://fictionwick.com)<br>
+**[Join the Discord community](https://discord.gg/ce2GZhk2EH)** · Share writing tips and give feedback in `#talewick`.
+
+[Overview](README.md) · [Quick start](#quick-start)
 
 ![Reviewing a line in a Chinese short story. Switch between the original, a comparison and the revision before deciding whether to accept it.](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@e3f615b2404f3501b3b30c5ed431096abe7729a2/demo.gif)
 

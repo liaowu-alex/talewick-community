@@ -4,7 +4,10 @@
 
 在本机写中文短篇小说。选中一段，让 AI 试写另一种版本，再逐句决定哪些修改留在稿子里。
 
-[fictionwick.com](https://fictionwick.com) · [快速开始](#快速开始) · [Discord 交流群](https://discord.gg/ce2GZhk2EH) · [反馈问题](https://github.com/liaowu-alex/talewick-community/issues)
+**产品官网** · [fictionwick.com](https://fictionwick.com)<br>
+**[加入 Discord 交流群](https://discord.gg/ce2GZhk2EH)** · 在 `#talewick` 频道交流小说创作经验、反馈使用问题。
+
+[快速开始](#快速开始) · [反馈问题](https://github.com/liaowu-alex/talewick-community/issues)
 
 ![《雨停之前》样稿的原句、对比、修改稿和采纳选项](https://cdn.jsdelivr.net/gh/liaowu-alex/talewick-community@aaaffae553370d6f031e9f66e384a90165c0519d/demo.zh-CN.gif)
 
