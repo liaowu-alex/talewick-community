@@ -4,8 +4,7 @@
 
 在本机写中文短篇小说。选中一段，让 AI 试写另一种版本，再逐句决定哪些修改留在稿子里。
 
-**产品官网** · [fictionwick.com](https://fictionwick.com)<br>
-**[加入 Discord 交流群](https://discord.gg/ce2GZhk2EH)** · 在 `#talewick` 频道交流小说创作经验、反馈使用问题。
+**产品官网** · [fictionwick.com](https://fictionwick.com)
 
 [快速开始](#快速开始) · [反馈问题](https://github.com/liaowu-alex/talewick-community/issues)
 
