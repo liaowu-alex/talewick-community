@@ -127,6 +127,10 @@ try{
     await page.clock.runFor(200);
     const afterOne=await calls();assert.deepEqual(afterOne.slice(initial.length).map(call=>call.id),['batch-01']);
     assert.equal(afterOne.at(-1).result.status,'matched');
+    const details=page.getByRole('region',{name:'最近批次明细',exact:true});
+    assert.match(await details.textContent(),/确认核对 1 章.*筛选外跳过 1 章/);
+    assert.equal(await details.getByRole('listitem').count(),1);
+    assert.doesNotMatch(await details.textContent(),/合成章09/);
     assert.equal(await listButton('仅列失败').getAttribute('aria-pressed'),'true');
     await press(listButton('全部待处理'));
     assert.deepEqual(await selectedIds(),['batch-09'],'hidden selection survives confirmation');

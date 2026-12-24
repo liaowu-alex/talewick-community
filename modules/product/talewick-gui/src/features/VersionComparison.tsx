@@ -9,6 +9,9 @@ import {ScanList, listPageSize} from '@/features/ScanList';
 import {downloadText} from '@/features/shared';
 import type {ListKind} from '@/model/scan-list';
 import {listLabels, scanListText} from '@/model/scan-list-text';
+import {BatchResultsPanel} from '@/features/BatchResultsPanel';
+import {useBatchResults} from '@/features/useBatchResults';
+import {resultLabels} from '@/model/scan-results';
 import {ChapterHitScan} from '@/features/ChapterHitScan';
 import {scanEntries, type ScanView} from '@/model/scan-queue';
 import {useChapterScan} from '@/features/useChapterScan';
@@ -144,6 +147,8 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const visibleEntries = scan.visible;
   const selectedIndex = Math.max(0, visibleEntries.findIndex(entry => entry.id === selectedId));
   const scanHeading = useRef<HTMLHeadingElement | null>(null);
+  const batchHeading = useRef<HTMLHeadingElement | null>(null);
+  const detail = useBatchResults(scan.lastBatch);
   const resultNodes = useRef(new Map<string, HTMLElement>());
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const toolbar = useRef<HTMLDivElement | null>(null);
@@ -175,6 +180,13 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     scan.show(view);
     setSelectedId(first.id);
     focusTarget(() => headings.current[0], true);
+  }
+
+  function locateBatchResult(id: string) {
+    if (scan.running || !detail?.select(id)) return;
+    if (scan.view !== 'all') scan.show('all');
+    setSelectedId(id);
+    focusTarget(() => resultNodes.current.get(id), true);
   }
 
   function openListItem(id?: string) {
@@ -293,6 +305,12 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           started={scan.started} batching={scan.batching} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
           view={scan.view} onLocate={locateFirstChapter} onView={view => changeScanView(view)} onRetry={scan.retry}
           onStart={scan.start} onPause={scan.pause} onClear={() => changeScanView('all', true)}/>}
+        {detail && !scan.running && <BatchResultsPanel batch={detail.batch} rows={detail.rows}
+          page={detail.page} filter={detail.filter} attempts={scan.attempts} headingRef={batchHeading}
+          onList={() => returnToList(Math.min(listPage, lastPage))} onLocate={locateBatchResult}
+          onFilter={value => {detail.navigate(value); focusTarget(() => batchHeading.current, false);}}
+          onPage={page => {detail.navigate(detail.filter, page); focusTarget(() => batchHeading.current, false);}}
+          onDownload={detail.download} downloadError={detail.downloadError}/>}
         {list && <ScanList headingRef={listHeading} items={list.items} kind={listKind}
             page={Math.min(listPage, lastPage)} onPage={returnToList}
             onKind={kind => {scan.cancelPreview(); setListKind(kind); returnToList(0);}}
@@ -408,6 +426,19 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
                       </div>;
                     })}
                   </>}
+              {!scan.running && detail?.selected?.id === id && <div className="flex min-w-0 flex-col gap-2">
+                <p className="text-caption-1-regular text-text-secondary">
+                  批次第 {detail.selected.order} 项 · 当时为{resultLabels[detail.selected.status]} · {resultLabels[detail.filter]}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="small" disabled={!detail.prev}
+                    onClick={() => detail.prev && locateBatchResult(detail.prev.id)}>上一项结果</Button>
+                  <Button type="button" variant="secondary" size="small" disabled={!detail.next}
+                    onClick={() => detail.next && locateBatchResult(detail.next.id)}>下一项结果</Button>
+                  <Button type="button" variant="ghost" size="small"
+                    onClick={() => focusTarget(() => batchHeading.current, false)}>返回批次明细</Button>
+                </div>
+              </div>}
               {scan.completedId === id && <p className="text-body-2-medium">{scan.notice}</p>}
               {(attempts > 1 || (attempts === 1 && scan.completedId === id)) &&
                 <p className="text-caption-1-regular text-text-secondary">本章已核对 {attempts} 次{attempts > 1 && '（含重试）'}</p>}

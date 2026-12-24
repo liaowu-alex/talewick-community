@@ -5,10 +5,12 @@ import type {ComparisonEntry} from '@/model/comparison-overview';
 import type {ComparisonQuery} from '@/model/comparison-find';
 import {buildScanList, type ListItem, type ListKind} from '@/model/scan-list';
 import {planBatch, sameBatch, selectBatch, type BatchPlan} from '@/model/scan-batch';
+import {captureResults, type BatchResults} from '@/model/scan-results';
 
 type Job = {
   kind: 'pending' | 'error' | 'selected';
   tasks: Pick<ListItem, 'id' | 'kind'>[];
+  plan?: BatchPlan;
   failed: number;
   ineligible: number;
   cursor: number;
@@ -22,6 +24,7 @@ type Progress = {
   job?: Job;
   selected: ReadonlySet<string>;
   preview?: BatchPlan;
+  lastBatch?: BatchResults;
   notice: string;
   completedId?: string;
 };
@@ -44,7 +47,7 @@ function retrySummary(job: Job, stopped: boolean) {
 export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuery, enabled: boolean, listKind: ListKind) {
   const [progress, setProgress] = useState(empty);
   if (!enabled && progress !== empty) setProgress(empty);
-  const {started, view, records, attempts, job, notice, completedId, selected, preview} = enabled ? progress : empty;
+  const {started, view, records, attempts, job, notice, completedId, selected, preview, lastBatch} = enabled ? progress : empty;
   const chapters = useMemo(() => new Map(entries.map(entry => [entry.id, entry])), [entries]);
   const results = useMemo(() => Array.from(records.values()), [records]);
   const visible = useMemo(() => scanEntries(entries, records, view), [entries, records, view]);
@@ -91,6 +94,8 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
       // Clearing, pausing or replacing a job invalidates an already queued callback.
       setProgress(prev => prev === progress ? {
         ...prev, selected:remaining, records:updated, attempts:counts, job:finished ? undefined : next,
+        // Store the result alongside the final slice, before any later retries.
+        lastBatch:finished && job.plan ? captureResults(job.plan, cursor, updated, counts) : prev.lastBatch,
         view:job.target ? 'all' : view, notice:message, completedId:job.target,
       } : prev);
     }, 16);
@@ -111,15 +116,15 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
     if (!list || !preview || !plan.items.length || !sameBatch(preview, plan)) return;
     // Freeze both ID and intent. A newly failed first attempt never becomes a retry in this run.
     const batch: Job = {
-      kind:'selected', tasks:plan.items.map(({id, kind}) => ({id, kind})), cursor:0, failed:0, ineligible:0,
+      kind:'selected', plan, tasks:plan.items, cursor:0, failed:0, ineligible:0,
     };
     setProgress(prev => prev === progress ? {
-      ...prev, view:'all', job:batch, preview:undefined, completedId:undefined, notice:batchSummary(batch),
+      ...prev, view:'all', job:batch, lastBatch:undefined, preview:undefined, completedId:undefined, notice:batchSummary(batch),
     } : prev);
   }
 
   return {
-    list, selected, plan, preview, confirmBatch,
+    list, selected, plan, preview, confirmBatch, lastBatch,
     batching:job?.kind === 'selected',
     select(items: readonly ListItem[], checked: boolean) {
       setProgress(prev => prev.started && !prev.job ? {
@@ -142,7 +147,10 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
     target: (id: string) => begin(records.has(id) ? 'error' : 'pending', id),
     pause() {
       setProgress(prev => prev.job ? {
-        ...prev, job:undefined, notice:prev.job.kind === 'selected' ? batchSummary(prev.job, true)
+        ...prev, job:undefined,
+        lastBatch:prev.job.plan
+          ? captureResults(prev.job.plan, prev.job.cursor, prev.records, prev.attempts) : prev.lastBatch,
+        notice:prev.job.kind === 'selected' ? batchSummary(prev.job, true)
           : prev.job.kind === 'error' ? retrySummary(prev.job, true) : '',
       } : prev);
     },
