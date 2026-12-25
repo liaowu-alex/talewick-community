@@ -5,12 +5,15 @@ import type {ComparisonEntry} from '@/model/comparison-overview';
 import type {ComparisonQuery} from '@/model/comparison-find';
 import {buildScanList, type ListItem, type ListKind} from '@/model/scan-list';
 import {planBatch, sameBatch, selectBatch, type BatchPlan} from '@/model/scan-batch';
-import {captureResults, type BatchResults} from '@/model/scan-results';
+import {captureResults, type BatchResults, type ResultFilter} from '@/model/scan-results';
+import {planFollowup, type FollowupPlan} from '@/model/scan-followup';
+import {useBatchResults} from '@/features/useBatchResults';
 
 type Job = {
   kind: 'pending' | 'error' | 'selected';
   tasks: Pick<ListItem, 'id' | 'kind'>[];
   plan?: BatchPlan;
+  fromResults?: boolean;
   failed: number;
   ineligible: number;
   cursor: number;
@@ -24,6 +27,7 @@ type Progress = {
   job?: Job;
   selected: ReadonlySet<string>;
   preview?: BatchPlan;
+  followup?: {scope: FollowupPlan; excluded: ReadonlySet<string>; filter: ResultFilter};
   lastBatch?: BatchResults;
   notice: string;
   completedId?: string;
@@ -34,7 +38,9 @@ function batchSummary(job: Job, stopped = false) {
   const remaining = job.tasks.length - job.cursor;
   const phase = stopped ? '已停止' : remaining ? '进行中' : '结束';
   const success = job.cursor - job.failed - job.ineligible;
-  const rest = stopped && remaining ? ` 剩余 ${remaining} 章仍勾选，可重新预览后继续。` : '';
+  const rest = !stopped || !remaining ? '' : job.fromResults
+    ? ` 剩余 ${remaining} 章未执行，可从最近批次明细重新预览。清单保留原有勾选。`
+    : ` 剩余 ${remaining} 章仍勾选，可重新预览后继续。`;
   return `已选核对${phase} · 已处理 ${job.cursor} / ${job.tasks.length} 章，核对成功 ${success} 章，失败 ${job.failed} 章，不适用 ${job.ineligible} 章。${rest}`;
 }
 
@@ -56,6 +62,16 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
     ? buildScanList(entries, records, attempts, listKind) : undefined,
   [started, job, entries, records, attempts, listKind]);
   const plan = useMemo(() => planBatch(list?.items ?? [], selected), [list, selected]);
+
+  const detail = useBatchResults(lastBatch);
+  const rows = detail?.rows;
+  // The results filter spans every page and is independent of checklist visibility.
+  const current = useMemo(() => rows && list
+    ? listKind === 'all' ? list.items : buildScanList(entries, records, attempts, 'all').items
+    : [], [rows, list, listKind, entries, records, attempts]);
+  const scope = useMemo(() => rows && !job ? planFollowup(rows, current, new Set()) : undefined,
+    [rows, current, job]);
+  const followup = enabled ? progress.followup : undefined;
 
   useEffect(() => {
     if (!job || !enabled) return;
@@ -107,24 +123,57 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
     const ids = scanQueue(entries, records, kind, target);
     if (!ids.length) return;
     setProgress(prev => prev === progress ? {
-      ...prev, started:true, preview:undefined, completedId:undefined, notice:'',
+      ...prev, started:true, preview:undefined, followup:undefined, completedId:undefined, notice:'',
       job:{kind, tasks:ids.map(id => ({id, kind})), target, cursor:0, failed:0, ineligible:0},
     } : prev);
   }
 
-  function confirmBatch() {
-    if (!list || !preview || !plan.items.length || !sameBatch(preview, plan)) return;
+  function runBatch(confirmed: BatchPlan, fromResults: boolean) {
     // Freeze both ID and intent. A newly failed first attempt never becomes a retry in this run.
     const batch: Job = {
-      kind:'selected', plan, tasks:plan.items, cursor:0, failed:0, ineligible:0,
+      kind:'selected', plan:confirmed, tasks:confirmed.items, fromResults, cursor:0, failed:0, ineligible:0,
     };
     setProgress(prev => prev === progress ? {
-      ...prev, view:'all', job:batch, lastBatch:undefined, preview:undefined, completedId:undefined, notice:batchSummary(batch),
+      ...prev, view:'all', job:batch, lastBatch:undefined, preview:undefined, followup:undefined, completedId:undefined, notice:batchSummary(batch),
     } : prev);
   }
 
   return {
-    list, selected, plan, preview, confirmBatch, lastBatch,
+    list, selected, plan, preview, detail, followup, available:scope?.available.length ?? 0,
+    confirmBatch() {
+      if (list && preview && plan.items.length && sameBatch(preview, plan)) runBatch(plan, false);
+    },
+    previewFollowup() {
+      if (!detail || !scope?.available.length || followup) return;
+      const draft = {filter:detail.filter, scope, excluded:new Set<string>()};
+      setProgress(prev => prev === progress ? {...prev, preview:undefined, followup:draft} : prev);
+    },
+    include(ids: string[], checked: boolean) {
+      if (!rows || !followup) return;
+      setProgress(prev => {
+        if (!prev.followup || prev.lastBatch !== lastBatch || prev.followup.filter !== followup.filter) return prev;
+        const excluded = new Set(prev.followup.excluded);
+        for (const id of ids) {
+          if (checked) excluded.delete(id);
+          else excluded.add(id);
+        }
+        return {...prev, followup:{...prev.followup, excluded, scope:planFollowup(rows, current, excluded)}};
+      });
+    },
+    cancelFollowup() {
+      setProgress(prev => prev.followup ? {...prev, followup:undefined} : prev);
+    },
+    confirmFollowup() {
+      if (!detail || !followup || job || !followup.scope.plan.items.length) return;
+      const fresh = planFollowup(detail.rows, buildScanList(entries, records, attempts, 'all').items, followup.excluded);
+      if (detail.filter !== followup.filter || !sameBatch(followup.scope.plan, fresh.plan) ||
+          fresh.skipped !== followup.scope.skipped) {
+        setProgress(prev => prev === progress
+          ? {...prev, followup:undefined, notice:'章节状态已变化，请重新预览继续核对范围。'} : prev);
+        return;
+      }
+      runBatch(fresh.plan, true);
+    },
     batching:job?.kind === 'selected',
     select(items: readonly ListItem[], checked: boolean) {
       setProgress(prev => prev.started && !prev.job ? {
@@ -135,7 +184,7 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
       setProgress(prev => prev.started && !prev.job ? {...prev, selected:new Set(), preview:undefined} : prev);
     },
     previewBatch() {
-      if (plan.items.length) setProgress(prev => prev === progress ? {...prev, preview:plan} : prev);
+      if (plan.items.length) setProgress(prev => prev === progress ? {...prev, preview:plan, followup:undefined} : prev);
     },
     cancelPreview() {
       setProgress(prev => prev.preview ? {...prev, preview:undefined} : prev);
@@ -157,7 +206,7 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
     clear() {setProgress(empty);},
     show(next: ScanView) {
       if (started && !job && scanEntries(entries, records, next).length) {
-        setProgress({...progress, preview:undefined, view:next, completedId:undefined, notice:completedId ? '' : notice});
+        setProgress({...progress, preview:undefined, followup:undefined, view:next, completedId:undefined, notice:completedId ? '' : notice});
       }
     },
   };

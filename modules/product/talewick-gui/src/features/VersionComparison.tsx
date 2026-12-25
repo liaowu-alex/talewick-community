@@ -10,7 +10,7 @@ import {downloadText} from '@/features/shared';
 import type {ListKind} from '@/model/scan-list';
 import {listLabels, scanListText} from '@/model/scan-list-text';
 import {BatchResultsPanel} from '@/features/BatchResultsPanel';
-import {useBatchResults} from '@/features/useBatchResults';
+import {FollowupPreview} from '@/features/FollowupPreview';
 import {resultLabels} from '@/model/scan-results';
 import {ChapterHitScan} from '@/features/ChapterHitScan';
 import {scanEntries, type ScanView} from '@/model/scan-queue';
@@ -148,7 +148,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const selectedIndex = Math.max(0, visibleEntries.findIndex(entry => entry.id === selectedId));
   const scanHeading = useRef<HTMLHeadingElement | null>(null);
   const batchHeading = useRef<HTMLHeadingElement | null>(null);
-  const detail = useBatchResults(scan.lastBatch);
+  const {detail, followup} = scan;
+  const followupButton = useRef<HTMLButtonElement | null>(null);
+  const followupHeading = useRef<HTMLHeadingElement | null>(null);
   const resultNodes = useRef(new Map<string, HTMLElement>());
   const headings = useRef<Array<HTMLHeadingElement | null>>([]);
   const toolbar = useRef<HTMLDivElement | null>(null);
@@ -308,9 +310,25 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
         {detail && !scan.running && <BatchResultsPanel batch={detail.batch} rows={detail.rows}
           page={detail.page} filter={detail.filter} attempts={scan.attempts} headingRef={batchHeading}
           onList={() => returnToList(Math.min(listPage, lastPage))} onLocate={locateBatchResult}
-          onFilter={value => {detail.navigate(value); focusTarget(() => batchHeading.current, false);}}
+          onFilter={value => {scan.cancelFollowup(); detail.navigate(value); focusTarget(() => batchHeading.current, false);}}
           onPage={page => {detail.navigate(detail.filter, page); focusTarget(() => batchHeading.current, false);}}
-          onDownload={detail.download} downloadError={detail.downloadError}/>}
+          onDownload={detail.download} downloadError={detail.downloadError}
+          available={scan.available} followupButton={followupButton}
+          onPreview={() => {
+            scan.previewFollowup();
+            focusTarget(() => followupHeading.current, false);
+          }}>
+          {followup && <FollowupPreview scope={followup.scope} excluded={followup.excluded}
+            filter={followup.filter} headingRef={followupHeading} onInclude={scan.include}
+            onCancel={() => {
+              scan.cancelFollowup();
+              focusTarget(() => followupButton.current, false);
+            }}
+            onConfirm={() => {
+              scan.confirmFollowup();
+              focusTarget(() => scanHeading.current, false);
+            }}/>}
+        </BatchResultsPanel>}
         {list && <ScanList headingRef={listHeading} items={list.items} kind={listKind}
             page={Math.min(listPage, lastPage)} onPage={returnToList}
             onKind={kind => {scan.cancelPreview(); setListKind(kind); returnToList(0);}}

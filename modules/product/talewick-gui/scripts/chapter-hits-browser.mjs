@@ -177,6 +177,8 @@ async function exercise(page) {
   await detailButton('未执行').click();
   assert.equal(await outcomes.count(),0);
   assert.ok(await detailButton('下载批次明细').isDisabled());
+  const resumeButton=detailButton('预览继续核对');
+  assert.ok(await resumeButton.isDisabled());
   await detailButton('失败').click();
   assert.match(await outcomes.textContent(),/3\. 失败.*2 次.*超限章.*500 处/);
   await capture(outcomes,'result');
@@ -220,6 +222,46 @@ async function exercise(page) {
   assert.match(await readFile(filePath,'utf8'),/全部待处理 · 共 3 章/);
   assert.equal(await preview.count(),1);
   assert.match(await outcomes.textContent(),/2 次.*此后已再核对/);
+
+  // A real over-limit chapter remains retryable after an independent attempt.
+  // Switching preview sources never transfers checklist choices.
+  const follow=details.getByRole('region',{name:'继续核对预览',exact:true});
+  await resumeButton.click();
+  assert.equal(await preview.count(),0);
+  await page.waitForFunction(()=>document.activeElement?.textContent==='继续核对预览');
+  assert.match(await follow.textContent(),/首次核对 0、重试 1.*已尝试 3 次.*超限章.*500 处/);
+  assert.equal(await detailButton('下一页预览').count(),0);
+  assert.equal(await detailButton('清空本次选择').count(),0);
+  await capture(follow,'followup');
+  const choice=follow.getByRole('checkbox',{name:'继续核对第 1 项',exact:true});
+  const confirm=detailButton('确认继续核对');
+  await follow.getByText(/第 1 项 · 重试/).click();
+  assert.equal(await choice.isChecked(),false);
+  assert.ok(await confirm.isDisabled());
+  await detailButton('取消继续核对').click();
+  await page.waitForFunction(()=>document.activeElement?.textContent==='预览继续核对');
+  assert.equal(await downloadResult('after-cancel'),originalDetail);
+  assert.equal(await todo.getByRole('checkbox',{checked:true}).count(),1);
+  await resumeButton.click();
+  await detailButton('不适用').click();
+  assert.equal(await follow.count(),0);
+  assert.ok(await resumeButton.isDisabled());
+  await detailButton('全部结果').click();
+  await resumeButton.click();
+  assert.match(await follow.textContent(),/本次选择 1 章.*已跳过 2 章/);
+  assert.ok(await choice.isChecked());
+  await confirm.click();
+  await scan.getByText(/已选核对结束.*已处理 1 \/ 1 章.*失败 1 章/).waitFor();
+  assert.equal(await outcomes.count(),1);
+  assert.match(await outcomes.textContent(),/1\. 失败.*4 次.*超限章/);
+  assert.equal(await todo.getByRole('checkbox',{checked:true}).count(),1);
+  const replacement=await downloadResult('replaced');
+  assert.match(replacement,/1\. 计划重试 · 失败 · 累计核对 4 次/);
+  assert.doesNotMatch(replacement,/昔|锚|too-many|同名章|当前新增章|PRIVATE_REVIEW_SENTINEL/);
+  await unchanged();
+  await resumeButton.click();
+  await openPreview();
+  assert.equal(await follow.count(),0);
   await query.fill('甲');
   assert.equal(await details.count(),0);
   assert.equal(await preview.count(),0);

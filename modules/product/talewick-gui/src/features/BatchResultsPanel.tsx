@@ -1,9 +1,13 @@
-import type {Ref} from 'react';
+import type {ReactNode, Ref} from 'react';
 import {resultsPageSize} from '@/features/useBatchResults';
 import {Button} from '@/components/base/buttons/button';
 import {resultLabels, type BatchResults, type ResultFilter, type ResultRow, type ResultStatus} from '@/model/scan-results';
 
 type BatchResultsPanelProps = {
+  available: number;
+  onPreview: () => void;
+  followupButton: Ref<HTMLButtonElement>;
+  children: ReactNode;
   batch: BatchResults;
   rows: ResultRow[];
   filter: ResultFilter;
@@ -23,7 +27,7 @@ const statuses: ResultStatus[] = ['matched', 'context', 'ineligible', 'error', '
 const filters: ResultFilter[] = ['all', ...statuses];
 
 export function BatchResultsPanel({batch, rows, filter, page, attempts, onFilter, onPage, onLocate,
-  onList, onDownload, downloadError, headingRef}: BatchResultsPanelProps) {
+  onList, onDownload, downloadError, headingRef, available, onPreview, followupButton, children}: BatchResultsPanelProps) {
   // The navigation hook also uses this page size for cross-page jumps.
   const pages = Math.max(1, Math.ceil(rows.length / resultsPageSize));
   const start = page * resultsPageSize;
@@ -57,6 +61,14 @@ export function BatchResultsPanel({batch, rows, filter, page, attempts, onFilter
     </div>
     <p className="text-caption-1-regular text-text-secondary">下载本批次当前结果筛选的全部页，包含章名、当时状态、原因和次数，不含正文或查找条件。</p>
     {downloadError && <p role="alert" className="text-body-2-regular text-text-error-primary">未能下载批次明细，请重试。</p>}
+    <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <Button type="button" size="small" variant="secondary" ref={followupButton}
+        disabled={!available || Boolean(children)} onClick={onPreview}>预览继续核对</Button>
+      <p className="text-caption-1-regular text-text-secondary">{available
+        ? `当前筛选全部页中仍有 ${available} 章可处理。按最新状态核对或重试，跳过已解决章节。`
+        : '当前筛选下没有仍需处理的失败或未执行章节。'}</p>
+    </div>
+    {children}
     {visible.length > 0 ? <ol className="flex min-w-0 flex-col gap-2">
       {visible.map(row => <li key={row.id} value={row.order} aria-label={`本批次第 ${row.order} 章结果`}
         className="flex min-w-0 flex-col gap-2 rounded-xl border border-border-button-default p-3">
