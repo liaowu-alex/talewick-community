@@ -7,7 +7,7 @@ import {buildScanList, type ListItem, type ListKind} from '@/model/scan-list';
 import {planBatch, sameBatch, selectBatch, type BatchPlan} from '@/model/scan-batch';
 import {captureResults, type BatchResults, type ResultFilter} from '@/model/scan-results';
 import {planFollowup, type FollowupPlan} from '@/model/scan-followup';
-import {useBatchResults} from '@/features/useBatchResults';
+import {useBatchComparison, useBatchResults} from '@/features/useBatchResults';
 
 type Job = {
   kind: 'pending' | 'error' | 'selected';
@@ -28,6 +28,7 @@ type Progress = {
   selected: ReadonlySet<string>;
   preview?: BatchPlan;
   followup?: {scope: FollowupPlan; excluded: ReadonlySet<string>; filter: ResultFilter};
+  previousBatch?: BatchResults;
   lastBatch?: BatchResults;
   notice: string;
   completedId?: string;
@@ -64,6 +65,7 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
   const plan = useMemo(() => planBatch(list?.items ?? [], selected), [list, selected]);
 
   const detail = useBatchResults(lastBatch);
+  const comparison = useBatchComparison(enabled ? progress.previousBatch : undefined, lastBatch);
   const rows = detail?.rows;
   // The results filter spans every page and is independent of checklist visibility.
   const current = useMemo(() => rows && list
@@ -134,12 +136,14 @@ export function useChapterScan(entries: ComparisonEntry[], query: ComparisonQuer
       kind:'selected', plan:confirmed, tasks:confirmed.items, fromResults, cursor:0, failed:0, ineligible:0,
     };
     setProgress(prev => prev === progress ? {
-      ...prev, view:'all', job:batch, lastBatch:undefined, preview:undefined, followup:undefined, completedId:undefined, notice:batchSummary(batch),
+      // Only confirmed batches advance the pair. Finishing or stopping publishes the second side.
+      ...prev, view:'all', job:batch, previousBatch:prev.lastBatch, lastBatch:undefined,
+      preview:undefined, followup:undefined, completedId:undefined, notice:batchSummary(batch),
     } : prev);
   }
 
   return {
-    list, selected, plan, preview, detail, followup, available:scope?.available.length ?? 0,
+    list, selected, plan, preview, detail, comparison, followup, available:scope?.available.length ?? 0,
     confirmBatch() {
       if (list && preview && plan.items.length && sameBatch(preview, plan)) runBatch(plan, false);
     },

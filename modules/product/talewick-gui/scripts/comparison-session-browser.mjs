@@ -321,18 +321,32 @@ try {
   };
   const details=page.getByRole('region',{name:'最近批次明细',exact:true});
   const follow=page.getByRole('region',{name:'继续核对预览',exact:true});
+  const pair=page.getByRole('region',{name:'两次批次对比',exact:true});
+  const stopSecondBatch=async()=>{
+    assert.equal(await pair.count(),0);
+    await press(btn('预览继续核对'));await press(btn('确认继续核对'));
+    await press(btn('停止已选核对'));
+    assert.match(await pair.textContent(),/本次未执行 26 章/);
+    await press(btn('展开批次对比'));await press(btn('本次未执行'));
+    assert.equal(await pair.getByRole('listitem').count(),8);
+  };
   for (const interrupt of ['清除核对','撤去恢复权限']) {
     await prepareBatch();
     await press(btn('确认核对已选'));
     await press(btn('停止已选核对'));
     assert.match(await details.textContent(),/已停止.*未执行 26 章/);
+    await stopSecondBatch();
     await press(btn('预览继续核对'));
     assert.match(await follow.textContent(),/首次核对 26、重试 0/);
-    if(interrupt==='撤去恢复权限')await press(btn('确认继续核对'));
+    if(interrupt==='撤去恢复权限'){
+      await press(btn('确认继续核对'));
+      assert.equal(await pair.count(),0);
+    }
     await press(btn(interrupt));
     await page.clock.runFor(80);
     assert.equal(await details.count(),0);
     assert.equal(await follow.count(),0);
+    assert.equal(await pair.count(),0);
     assert.equal(await row.count(),0);
     if(interrupt==='撤去恢复权限')await press(btn('恢复权限'));
     await prepareBatch();
@@ -346,12 +360,14 @@ try {
   await prepareBatch();
   await press(btn('确认核对已选'));
   await press(btn('停止已选核对'));
+  await stopSecondBatch();
   await press(btn('预览已选核对'));
   assert.equal(await details.count(),1);
   await press(btn('预览继续核对'));
   assert.equal(await batchPreview.count(),0);
   assert.equal(await follow.count(),1);
   await press(btn('同身份替换章名'));
+  assert.equal(await pair.count(),0);
   assert.equal(await follow.count(),0);
   assert.equal(await details.count(),0);
   await page.clock.runFor(400);

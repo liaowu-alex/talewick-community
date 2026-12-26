@@ -9,6 +9,8 @@ import {ScanList, listPageSize} from '@/features/ScanList';
 import {downloadText} from '@/features/shared';
 import type {ListKind} from '@/model/scan-list';
 import {listLabels, scanListText} from '@/model/scan-list-text';
+import {BatchComparisonPanel} from '@/features/BatchComparisonPanel';
+import {changeLabels} from '@/model/scan-comparison';
 import {BatchResultsPanel} from '@/features/BatchResultsPanel';
 import {FollowupPreview} from '@/features/FollowupPreview';
 import {resultLabels} from '@/model/scan-results';
@@ -148,7 +150,10 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
   const selectedIndex = Math.max(0, visibleEntries.findIndex(entry => entry.id === selectedId));
   const scanHeading = useRef<HTMLHeadingElement | null>(null);
   const batchHeading = useRef<HTMLHeadingElement | null>(null);
-  const {detail, followup} = scan;
+  const comparisonHeading = useRef<HTMLHeadingElement | null>(null);
+  const comparisonStatus = useRef<HTMLParagraphElement | null>(null);
+  const comparisonRow = useRef<HTMLLIElement | null>(null);
+  const {detail, followup, comparison} = scan;
   const followupButton = useRef<HTMLButtonElement | null>(null);
   const followupHeading = useRef<HTMLHeadingElement | null>(null);
   const resultNodes = useRef(new Map<string, HTMLElement>());
@@ -184,8 +189,9 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
     focusTarget(() => headings.current[0], true);
   }
 
-  function locateBatchResult(id: string) {
-    if (scan.running || !detail?.select(id)) return;
+  function locateBatchResult(id: string, fromComparison = false) {
+    const navigation = fromComparison ? comparison : detail;
+    if (scan.running || !navigation?.select(id)) return;
     if (scan.view !== 'all') scan.show('all');
     setSelectedId(id);
     focusTarget(() => resultNodes.current.get(id), true);
@@ -307,9 +313,17 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
           started={scan.started} batching={scan.batching} retrying={scan.retrying} targeting={scan.targeting} notice={scan.notice}
           view={scan.view} onLocate={locateFirstChapter} onView={view => changeScanView(view)} onRetry={scan.retry}
           onStart={scan.start} onPause={scan.pause} onClear={() => changeScanView('all', true)}/>}
+        {comparison && !scan.running && <BatchComparisonPanel
+          comparison={comparison.batch} rows={comparison.rows} expanded={comparison.expanded}
+          statusRef={comparisonStatus} selectedId={comparison.selected?.id} selectedRef={comparisonRow}
+          filter={comparison.filter} page={comparison.page} attempts={scan.attempts} records={scan.byId} headingRef={comparisonHeading}
+          onToggle={() => {comparison.toggle(); focusTarget(() => comparisonHeading.current, false);}}
+          onFilter={value => {comparison.navigate(value); focusTarget(() => comparisonStatus.current, false);}}
+          onPage={page => {comparison.navigate(comparison.filter, page); focusTarget(() => comparisonStatus.current, false);}}
+          onLocate={id => locateBatchResult(id, true)} onDownload={comparison.download} downloadError={comparison.downloadError}/>}
         {detail && !scan.running && <BatchResultsPanel batch={detail.batch} rows={detail.rows}
           page={detail.page} filter={detail.filter} attempts={scan.attempts} headingRef={batchHeading}
-          onList={() => returnToList(Math.min(listPage, lastPage))} onLocate={locateBatchResult}
+          onList={() => returnToList(Math.min(listPage, lastPage))} onLocate={id => locateBatchResult(id)}
           onFilter={value => {scan.cancelFollowup(); detail.navigate(value); focusTarget(() => batchHeading.current, false);}}
           onPage={page => {detail.navigate(detail.filter, page); focusTarget(() => batchHeading.current, false);}}
           onDownload={detail.download} downloadError={detail.downloadError}
@@ -444,6 +458,21 @@ function ComparisonSession({previous, current, currentTitle, compareTitles = cur
                       </div>;
                     })}
                   </>}
+              {!scan.running && comparison?.selected?.id === id && <div className="flex min-w-0 flex-col gap-2">
+                <p className="text-caption-1-regular text-text-secondary">
+                  两次批次对比 · {changeLabels[comparison.selected.kind]} ·
+                  上次{comparison.selected.previous ? resultLabels[comparison.selected.previous.status] : '未纳入'}，
+                  本次{comparison.selected.current ? resultLabels[comparison.selected.current.status] : '未纳入'}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="secondary" size="small" disabled={!comparison.prev}
+                    onClick={() => comparison.prev && locateBatchResult(comparison.prev.id, true)}>上一项对比</Button>
+                  <Button type="button" variant="secondary" size="small" disabled={!comparison.next}
+                    onClick={() => comparison.next && locateBatchResult(comparison.next.id, true)}>下一项对比</Button>
+                  <Button type="button" variant="ghost" size="small"
+                    onClick={() => focusTarget(() => comparisonRow.current ?? comparisonHeading.current, false)}>返回批次对比</Button>
+                </div>
+              </div>}
               {!scan.running && detail?.selected?.id === id && <div className="flex min-w-0 flex-col gap-2">
                 <p className="text-caption-1-regular text-text-secondary">
                   批次第 {detail.selected.order} 项 · 当时为{resultLabels[detail.selected.status]} · {resultLabels[detail.filter]}

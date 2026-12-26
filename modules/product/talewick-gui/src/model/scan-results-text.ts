@@ -1,6 +1,6 @@
 import {filterResults, resultLabels, type BatchResults, type ResultFilter} from './scan-results.ts';
 
-function field(value: string) {
+export function field(value: string) {
   return value.replace(/[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/gu, ' ').trim();
 }
 
